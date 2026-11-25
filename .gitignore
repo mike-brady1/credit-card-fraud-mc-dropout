@@ -1,0 +1,33 @@
+# Données (ne jamais versionner le CSV Kaggle, ~150 Mo)
+data/*
+!data/.gitkeep
+!data/README.md
+*.csv
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Modèles et sorties lourdes
+models/
+*.h5
+*.keras
+*.pt
+*.pth
+*.pkl
+*.joblib
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
