@@ -76,9 +76,10 @@ def ece_binary(p, y, n_bins=15):
     return float(e)
 
 
-def reliability_fraud(p, y, n_bins=10):
-    """Reliability of p(fraud) on the transactions the model finds suspicious: equal-mass bins over p > 0.001."""
-    m = p > 1e-3
+def reliability_fraud(p, y, n_bins=10, min_p=1e-3, mask=None):
+    """Reliability of p(fraud) on the transactions the model finds suspicious: equal-mass bins over p > 0.001.
+    mask: optional boolean array to evaluate every method on the same transactions."""
+    m = (p > min_p) if mask is None else mask
     if m.sum() < n_bins:
         return {"pred": [], "obs": [], "n": [], "ece_suspicious": None}
     q = np.quantile(p[m], np.linspace(0, 1, n_bins + 1)); q[0] -= 1e-9
