@@ -4,6 +4,7 @@
 > ([`reports/final/Rapport_Projet_PML_Sujet4_Fraude.pdf`](reports/final/Rapport_Projet_PML_Sujet4_Fraude.pdf)) et des slides
 > ([`reports/final/Slides_Projet_PML_Sujet4_Fraude.pptx`](reports/final/Slides_Projet_PML_Sujet4_Fraude.pptx)) :
 > MLP 256-128-64, découpage jour 1 → jour 2, résultats bruts dans `version_finale/results/results.json`.
+> Le rapport est généré depuis `reports/final/rapport.html` (`pip install playwright && playwright install chromium`, puis `python reports/final/make_pdf.py`).
 > Le reste du dépôt (`src/`, `scripts/`, `configs/`, Keras) est le prototype exploratoire qui a précédé cette version.
 
 Projet de groupe, cours de Probabilistic Machine Learning (sujet n°4).

@@ -27,22 +27,26 @@ def args_():
     a.add_argument("--dropout", type=float, default=0.2)
     a.add_argument("--alpha", type=float, default=0.05)
     a.add_argument("--boot", type=int, default=500, help="bootstrap resamples for confidence intervals")
-    a.add_argument("--seed", type=int, default=0)
+    a.add_argument("--seed", type=int, default=0, help="graine des initialisations, des masques MC et du bootstrap")
+    a.add_argument("--split_seed", type=int, default=0, help="graine du découpage (fixe pour comparer des graines d'entraînement)")
     a.add_argument("--quick", action="store_true")
     return a.parse_args()
 
 
 def boot_ci(p, y, amount, B, seed=0):
-    """95 % percentile bootstrap intervals for AUPRC and Bayes cost."""
-    rng = np.random.default_rng(seed); n = len(y); ap, cost = [], []
+    """95 % percentile bootstrap intervals for AUPRC, Bayes cost and the calibration gap on suspicious transactions."""
+    rng = np.random.default_rng(seed); n = len(y); ap, cost, gap = [], [], []
     from sklearn.metrics import average_precision_score
     for _ in range(B):
         i = rng.integers(0, n, n)
         if y[i].sum() == 0:
             continue
         ap.append(average_precision_score(y[i], p[i])); cost.append(U.bayes_cost(p[i], y[i], amount[i])["bayes_cost"])
+        g = U.reliability_fraud(p[i], y[i])["ece_suspicious"]
+        if g is not None:
+            gap.append(g)
     q = lambda v: [float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5))]
-    return {"auprc_ci": q(ap), "bayes_cost_ci": q(cost)}
+    return {"auprc_ci": q(ap), "bayes_cost_ci": q(cost), "ece_suspicious_ci": q(gap)}
 
 
 def main():
@@ -54,7 +58,7 @@ def main():
     T0 = time.time(); log = lambda *s: print(*s, flush=True)
     R = {"config": vars(A).copy(), "env": {"python": platform.python_version(), "torch": torch.__version__,
                                            "numpy": np.__version__, "sklearn": sklearn.__version__, "device": "cpu"}}
-    D = make_splits(load_raw(A.data), seed=A.seed)
+    D = make_splits(load_raw(A.data), seed=A.split_seed)
     R["data"] = {k: {"n": len(v[1]), "frauds": int(v[1].sum()), "fraud_rate": float(v[1].mean())} for k, v in D.items()}
     log("data:", R["data"])
     Xtr, ytr, _ = D["train"]; Xva, yva, _ = D["val"]
@@ -62,7 +66,7 @@ def main():
     # ---------------- training
     models, times, eps = [], [], []
     for m in range(A.members):
-        model, t, ep = train_model(Xtr, ytr, Xva, yva, seed=A.seed + m, epochs=A.epochs, p=A.dropout, log=log)
+        model, t, ep = train_model(Xtr, ytr, Xva, yva, seed=10 * A.seed + m, epochs=A.epochs, p=A.dropout, log=log)
         models.append(model); times.append(t); eps.append(ep)
     base = models[0]
     R["cost"] = {"n_params": n_params(base), "train_time_s": times, "epochs_run": eps}
@@ -71,7 +75,7 @@ def main():
     def pred_all(X):
         o, t = {}, {}
         o["softmax"], t["softmax"] = U.predict_det(base, X)
-        o["mc_dropout"], t["mc_dropout"] = U.predict_mc(base, X, T=A.T)
+        o["mc_dropout"], t["mc_dropout"] = U.predict_mc(base, X, T=A.T, seed=123 + A.seed)
         o["ensemble"], t["ensemble"] = U.predict_ens(models, X)
         return o, t
     L, tm = {}, {}
@@ -100,6 +104,18 @@ def main():
             log(f"{split:10s} {name:15s} AUPRC {r['auprc']:.4f}  ROC {r['roc_auc']:.4f}  ECE {r['ece']:.5f}  "
                 f"Brier {r['brier']:.5f}  cost {r['bayes_cost']:.0f}")
 
+    # ---------------- calibration gap on the same transactions for every method
+    # (the default gap uses p > 0.1 % of each method, i.e. a different subset per method)
+    y, amt = D["test_shift"][1], D["test_shift"][2]
+    common = np.zeros(len(y), bool)
+    for name, _, _ in variants:
+        common |= P[(name, "test_shift")][1] > 1e-3
+    R["calibration_common"] = {"n": int(common.sum()), "frauds": int(y[common].sum())}
+    for name, _, _ in variants:
+        p = P[(name, "test_shift")][1]
+        R["calibration_common"][name] = U.reliability_fraud(p, y, mask=common)["ece_suspicious"]
+    log("calibration gap, common subset:", R["calibration_common"])
+
     # ---------------- uncertainty on ambiguous cases (temporal test)
     y, amt = D["test_shift"][1], D["test_shift"][2]
     R["uncertainty"], R["abstention"], R["hist"] = {}, {}, {}
@@ -111,7 +127,6 @@ def main():
                  "mean_correct": float(u[sc][~err].mean()), "mean_error": float(u[sc][err].mean()),
                  "mean_legit": float(u[sc][y == 0].mean()), "mean_fraud": float(u[sc][y == 1].mean())}
             for sc in ["entropy", "mutual_info", "std"] if not (name.startswith("softmax") and sc != "entropy")}
-        best = "entropy"
         R["abstention"][name] = {sc: U.abstention(p, y, u[sc]) for sc in R["uncertainty"][name]}
         bins = np.linspace(0, np.log(2), 31)
         R["hist"][name] = {grp: np.histogram(u["entropy"][msk], bins=bins)[0].tolist()
@@ -121,7 +136,7 @@ def main():
 
     # ---------------- MC Dropout: effect of T
     R["mc_T"] = []
-    t1 = tm["test_shift"]["softmax"]
+    t1 = tm["test_shift"]["mc_dropout"] / A.T  # measured time of one stochastic pass
     for T in [t for t in [1, 2, 5, 10, 20, 30, 50] if t <= A.T]:
         _, p = U.predictive(L["test_shift"]["mc_dropout"][:T], taus["mc_dropout"])
         r = U.metrics(p, y, amt)

@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Rapport — Détection de fraude bancaire avec estimation de l'incertitude (Sujet 4)</title>
+<!-- Source du rapport. PDF : python make_pdf.py (Playwright / Chromium), voir reports/final/README.md -->
+<style>
+  @page { size: A4; margin: 18mm 20mm 18mm 20mm; }
+  html { font-family: "Inter", "Liberation Sans", sans-serif; font-size: 12pt; color: #1d1d1b; line-height: 1.6; }
+  body { margin: 0; }
+  h1, h2, h3 { font-family: "Bitstream Charter", "Charter", "Liberation Serif", serif; font-weight: 400; color: #111; }
+  h1 { font-size: 21pt; line-height: 1.15; margin: 0 0 6pt; }
+  h2 { font-size: 14pt; margin: 18pt 0 6pt; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 12pt 0 4pt; break-after: avoid; }
+  p { margin: 0 0 8pt; text-align: left; }
+  .meta { color: #444; font-size: 9.5pt; margin-bottom: 2pt; }
+  .abstract { background: #f6f5f1; padding: 8pt 11pt; border-radius: 4pt; margin: 12pt 0 4pt; }
+  .abstract h2 { margin-top: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 6pt 0 4pt; font-size: 9.8pt; break-inside: avoid; }
+  th, td { border-bottom: 1px solid #e2e0da; padding: 3pt 5pt; text-align: left; vertical-align: top; }
+  th { background: #f6f5f1; font-weight: 600; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .note { font-size: 9.8pt; color: #555; margin-bottom: 8pt; }
+  figure { margin: 8pt 0 10pt; break-inside: avoid; }
+  figure img { width: 100%; }
+  figure img.half { width: 49%; }
+  figcaption { font-size: 9.8pt; color: #444; font-style: italic; margin-top: 3pt; }
+  ul, ol { margin: 0 0 6pt; padding-left: 16pt; }
+  li { margin-bottom: 2pt; }
+  .eq { font-family: "DejaVu Serif", serif; font-size: 9.5pt; }
+  b { font-weight: 600; }
+  .refs p { font-size: 8.8pt; padding-left: 12pt; text-indent: -12pt; margin-bottom: 3pt; }
+</style>
+</head>
+<body>
+
+<h1>Détection de fraude bancaire avec estimation de l'incertitude sur les cas ambigus</h1>
+<p class="meta">Projet de groupe — Probabilistic Machine Learning &amp; Uncertainty Quantification (MSc2 AI, ECE Paris 2026/2027) — Sujet 4</p>
+<p class="meta">Groupe : BOKAGNE KEMOGNE Gilles Arthur, DORKENOO Komlan Junior Hervé Erminio, MBOLIM MBOCK Mike-Brady · 6 décembre 2026</p>
+<p class="meta">Code et résultats : dépôt <code>mike-brady1/credit-card-fraud-mc-dropout</code>, dossier <code>version_finale/</code>.</p>
+
+<div class="abstract">
+<h2>Résumé</h2>
+<p>Nous comparons trois façons d'estimer l'incertitude d'un réseau de détection de fraude bancaire (284 807 transactions, 0,17 % de fraudes) : un MLP classique, le MC Dropout appliqué au même réseau (T = 50 passes) et un Deep Ensemble de 5 réseaux. Les modèles sont entraînés sur le jour 1 et évalués sur le jour 2. <b>Les trois méthodes détectent la fraude aussi bien</b> (AUPRC de 80,9 à 82,0 %, écarts non significatifs). <b>Les méthodes bayésiennes donnent des probabilités mieux calibrées sur les transactions suspectes</b> (écart de 2,4 points pour le MLP classique, 1,5 pour le MC Dropout, 0,9 pour l'ensemble), mais le simple temperature scaling ramène déjà le MLP à 1,1 point, et cette mesure repose sur environ 200 fraudes. L'incertitude repère les erreurs avec une AUROC d'environ 92 % : renvoyer 0,25 % des transactions vers un analyste supprime 70 % des erreurs. La prédiction conforme marginale ne couvre presque aucune fraude (0 à 9,5 %) ; la version par classe en couvre 91 à 92 %. Sous un bruit croissant sur les variables, l'AUPRC tombe de 81 à 70-73 % et la couverture conforme des fraudes de 92 à 84 %, nettement sous la cible de 95 %.</p>
+</div>
+
+<h2>1. Formulation du problème</h2>
+<p>Une banque doit décider en temps réel si une transaction par carte est frauduleuse. Les fraudes sont extrêmement rares (0,17 % des transactions ici) et coûteuses : une fraude manquée coûte son montant, une fausse alerte coûte une vérification manuelle et gêne le client. Entre les deux, il existe une zone grise de <b>transactions ambiguës</b>, sur lesquelles le modèle ne devrait pas trancher seul mais <b>s'abstenir et les renvoyer vers un analyste</b>.</p>
+<p>Nous formulons trois tâches :</p>
+<ol>
+  <li><b>Classification probabiliste</b> : estimer p(fraude | x) pour chaque transaction x, avec des probabilités fiables, car elles servent directement à la décision (bloquer, laisser passer, vérifier).</li>
+  <li><b>Repérage des cas ambigus</b> : construire un score d'incertitude qui distingue les décisions sûres des décisions douteuses, et mesurer combien d'erreurs on évite en renvoyant les cas les plus incertains vers un humain.</li>
+  <li><b>Robustesse</b> : vérifier si ces probabilités et ces garanties tiennent quand la distribution change, ici le jour suivant (shift temporel) puis avec des variables bruitées.</li>
+</ol>
+<p>Conformément au sujet, nous comparons un réseau de neurones classique (une seule prédiction) au <b>MC Dropout appliqué au même réseau après l'entraînement</b>. Nous ajoutons un Deep Ensemble de 5 réseaux comme référence, le temperature scaling pour la calibration et la prédiction conforme (marginale et par classe) pour obtenir des garanties de couverture.</p>
+<p><b>Particularité du problème.</b> Avec 0,17 % de fraudes, l'exactitude globale et l'ECE standard sont trompeuses : prédire « légitime » pour tout donne 99,83 % d'exactitude. Nous utilisons donc l'aire sous la courbe précision-rappel (AUPRC), la calibration mesurée sur les transactions suspectes, un coût métier, et une couverture conforme calculée séparément pour chaque classe.</p>
+
+<h2>2. Données et protocole</h2>
+<p><b>Jeu de données.</b> Credit Card Fraud Detection (Machine Learning Group, ULB ; Dal Pozzolo et al., 2015), diffusé sur Kaggle : 284 807 transactions de porteurs européens sur deux jours de septembre 2013, dont 492 fraudes (0,173 %). Les variables V1 à V28 sont les composantes d'une ACP appliquée par la banque pour anonymiser les données ; s'y ajoutent Time (secondes depuis la première transaction) et Amount. Aucune valeur manquante. Ce jeu cumule un déséquilibre extrême, des données réelles et une dimension temporelle exploitable pour le shift.</p>
+<p><b>Exploration.</b> Le montant est très asymétrique (médiane d'environ 22 pour les légitimes, environ 9 pour les fraudes, avec une longue traîne) : nous utilisons log(1 + Amount). Le volume de transactions suit un cycle journalier net, avec un creux entre environ 2 h et 7 h après le début de chaque journée de 24 h ; le taux de fraude y est le plus élevé (jusqu'à 1,7 % contre 0,1 à 0,2 % en journée). Enfin, le taux de fraude n'est pas le même d'un jour à l'autre : <b>0,194 % au jour 1</b> (281 fraudes sur 144 786) contre <b>0,151 % au jour 2</b> (211 sur 140 021), soit un shift de la loi a priori des classes de −22 %.</p>
+<figure>
+  <img src="../figures/eda_amount.png" alt="Distribution du montant par classe">
+  <img src="../figures/eda_time.png" alt="Volume et taux de fraude selon l'heure">
+  <figcaption>Figure 1 — Exploration : montant par classe (en haut ; densité de log(1 + Amount) et boîtes à moustaches sans valeurs extrêmes) ; volume de transactions sur 48 h et taux de fraude par heure (en bas).</figcaption>
+</figure>
+<p><b>Variables.</b> V1 à V28, log(1 + Amount) et l'heure encodée en sinus et cosinus (31 variables), standardisées avec les moyennes et écarts-types de l'entraînement uniquement. L'heure est calculée comme Time modulo 24 h : Time compte depuis la première transaction et non depuis minuit, mais le creux de volume nocturne de la figure 1 indique que l'enregistrement commence vers minuit. C'est une hypothèse, non une information fournie par le jeu.</p>
+<p><b>Découpage temporel.</b> Le jour 1 sert à l'apprentissage et à l'évaluation « in-distribution » ; le jour 2, jamais vu, sert à mesurer le shift temporel. Les découpages du jour 1 sont stratifiés (même taux de fraude), graine 0.</p>
+<table>
+  <tr><th>Jeu</th><th>Période</th><th>Rôle</th><th class="n">Transactions</th><th class="n">Fraudes</th></tr>
+  <tr><td>Entraînement</td><td>jour 1 (60 %)</td><td>apprentissage des poids</td><td class="n">86 871</td><td class="n">169</td></tr>
+  <tr><td>Validation</td><td>jour 1 (10 %)</td><td>arrêt précoce, temperature scaling</td><td class="n">14 478</td><td class="n">28</td></tr>
+  <tr><td>Calibration conforme</td><td>jour 1 (20 %)</td><td>seuils de la prédiction conforme</td><td class="n">28 958</td><td class="n">56</td></tr>
+  <tr><td>Test in-distribution</td><td>jour 1 (10 %)</td><td>évaluation sans shift</td><td class="n">14 479</td><td class="n">28</td></tr>
+  <tr><td>Test jour 2</td><td>jour 2 (100 %)</td><td>évaluation principale, shift temporel</td><td class="n">140 021</td><td class="n">211</td></tr>
+</table>
+<p>Le test du jour 1 ne contient que 28 fraudes : ses métriques sont très imprécises. Le jour 2 (211 fraudes) est notre jeu d'évaluation principal, et nous y donnons des intervalles de confiance bootstrap (500 rééchantillonnages).</p>
+<p><b>Shift de covariables.</b> Pour simuler une dérive plus forte (nouveaux comportements, capteurs ou pipelines dégradés), nous ajoutons au jour 2 un bruit gaussien d'écart-type σ = 0,25 × s (s = 1 à 5) sur les variables standardisées. Les étiquettes restent valides.</p>
+
+<h2>3. Modélisation probabiliste et méthodes d'incertitude</h2>
+<p><b>Vraisemblance.</b> Un réseau f<sub>W</sub> donne un logit par transaction. Le modèle d'observation est de Bernoulli : <span class="eq">y | x, W ~ Bernoulli(σ(f<sub>W</sub>(x)))</span>, avec σ la sigmoïde. La log-vraisemblance des données est <span class="eq">Σ<sub>i</sub> [y<sub>i</sub> log σ(f<sub>W</sub>(x<sub>i</sub>)) + (1 − y<sub>i</sub>) log(1 − σ(f<sub>W</sub>(x<sub>i</sub>)))]</span> : minimiser l'entropie croisée binaire revient à la maximiser. Nous n'utilisons ni repondération des classes ni sur-échantillonnage : ils améliorent parfois le rappel mais faussent les probabilités, alors que notre décision en dépend directement.</p>
+<p><b>A priori.</b> Une pénalité L2 de coefficient λ dans la perte correspond à un prior gaussien <span class="eq">W ~ N(0, λ<sup>−1</sup> I)</span>, et l'entraînement calcule alors l'estimateur MAP Ŵ. Nous utilisons AdamW, dont le weight decay (10<sup>−4</sup>) est <i>découplé</i> du gradient (Loshchilov &amp; Hutter, 2019) : avec un optimiseur adaptatif, il n'équivaut pas exactement à une pénalité L2, et l'interprétation MAP n'est donc qu'approchée. Le réseau classique prédit avec ce seul point : <span class="eq">p(fraude | x) ≈ σ(f<sub>Ŵ</sub>(x))</span>.</p>
+<p><b>Graphe de dépendances.</b> Les poids W sont communs à toutes les transactions ; conditionnellement à W, les étiquettes sont indépendantes. Pour le MC Dropout, chaque passe tire un masque z<sub>s</sub> de Bernoulli qui sélectionne les poids actifs W<sub>s</sub> = M ⊙ z<sub>s</sub>, où M sont les paramètres appris.</p>
+<figure style="text-align:center">
+<svg width="520" height="164" viewBox="0 0 380 120" font-family="DejaVu Serif" font-size="12">
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#333"/></marker></defs>
+  <circle cx="40" cy="60" r="18" fill="#fff" stroke="#333"/><text x="40" y="64" text-anchor="middle">λ</text>
+  <circle cx="130" cy="60" r="18" fill="#fff" stroke="#333"/><text x="130" y="64" text-anchor="middle">W</text>
+  <circle cx="250" cy="35" r="18" fill="#ddd" stroke="#333"/><text x="250" y="39" text-anchor="middle">x<tspan font-size="9" dy="3">i</tspan></text>
+  <circle cx="250" cy="88" r="18" fill="#ddd" stroke="#333"/><text x="250" y="92" text-anchor="middle">y<tspan font-size="9" dy="3">i</tspan></text>
+  <line x1="58" y1="60" x2="110" y2="60" stroke="#333" marker-end="url(#a)"/>
+  <line x1="147" y1="66" x2="230" y2="84" stroke="#333" marker-end="url(#a)"/>
+  <line x1="250" y1="53" x2="250" y2="68" stroke="#333" marker-end="url(#a)"/>
+  <rect x="215" y="8" width="110" height="106" fill="none" stroke="#888" rx="4"/>
+  <text x="318" y="108" text-anchor="end" font-size="10" fill="#555">i = 1…N</text>
+  <text x="85" y="50" text-anchor="middle" font-size="9" fill="#555">N(0, λ⁻¹I)</text>
+  <text x="200" y="66" text-anchor="middle" font-size="9" fill="#555">Bernoulli</text>
+</svg>
+<figcaption>Figure 2 — Graphe du modèle : prior gaussien sur les poids, transactions x<sub>i</sub> observées (grisées), étiquettes y<sub>i</sub> ~ Bernoulli(σ(f<sub>W</sub>(x<sub>i</sub>))).</figcaption>
+</figure>
+<p><b>Prédictive bayésienne.</b> La quantité visée est <span class="eq">p(y = 1 | x, D) = ∫ σ(f<sub>W</sub>(x)) p(W | D) dW ≈ (1/S) Σ<sub>s</sub> σ(f<sub>W<sub>s</sub></sub>(x))</span>. Le posterior p(W | D) est intraitable ; deux approximations :</p>
+<ul>
+  <li><b>MC Dropout</b> (Gal &amp; Ghahramani, 2016) : chaque couche cachée est suivie d'un dropout de taux 0,2. Entraîner avec dropout et régularisation L2 approche une inférence variationnelle avec une loi q(W) à masques de Bernoulli. À l'inférence, le dropout reste actif et l'on moyenne T = 50 passes (W<sub>s</sub> ~ q(W)). Mêmes poids que le réseau classique : seule l'inférence change, comme le demande le sujet.</li>
+  <li><b>Deep Ensemble</b> (Lakshminarayanan et al., 2017) : M = 5 réseaux entraînés avec des graines différentes, chacun un MAP dans un mode différent ; leurs probabilités sont moyennées. Le réseau n°1 de l'ensemble est le réseau classique.</li>
+</ul>
+<p><b>Scores d'incertitude</b> pour une transaction, à partir des S probabilités p<sub>s</sub> et de leur moyenne p̄ :</p>
+<ul>
+  <li>entropie prédictive totale <span class="eq">H(p̄) = − p̄ log p̄ − (1 − p̄) log(1 − p̄)</span>, maximale (log 2 ≈ 0,69 nat) quand p̄ = 0,5 ;</li>
+  <li>information mutuelle <span class="eq">MI = H(p̄) − (1/S) Σ<sub>s</sub> H(p<sub>s</sub>)</span> : la part épistémique, le désaccord entre passes ou membres. Elle vaut zéro pour le réseau classique ;</li>
+  <li>écart-type des p<sub>s</sub>.</li>
+</ul>
+<p><b>Temperature scaling</b> (Guo et al., 2017) : une température τ divise les logits ; elle minimise la NLL sur la validation. Elle ne change pas l'ordre des transactions pour le réseau classique (AUPRC inchangée), seulement les probabilités. Pour le MC Dropout et l'ensemble, τ est appliquée à chaque passe avant la moyenne, ce qui peut modifier très légèrement l'ordre.</p>
+<p><b>Décision bayésienne.</b> Avec un coût de vérification c = 5 € par alerte et un coût égal au montant A pour une fraude manquée, l'action d'espérance de coût minimale consiste à alerter si et seulement si <span class="eq">p × A &gt; (1 − p) × c</span>, soit <span class="eq">p &gt; c / (c + A)</span>. Le seuil dépend du montant : une transaction de 1 000 € est vérifiée dès p &gt; 0,5 %. Cette règle n'est optimale que si les probabilités sont calibrées.</p>
+<p><b>Prédiction conforme</b> (split conformal, score LAC <span class="eq">s(x, y) = 1 − p(y | x)</span>). Sur n transactions de calibration du jour 1, on prend le quantile q̂ d'ordre ⌈(n + 1)(1 − α)⌉/n et l'on prédit <span class="eq">C(x) = {y : s(x, y) ≤ q̂}</span>, avec α = 0,05. Version marginale : un seul seuil, garantie P(y ∈ C(x)) ≥ 95 % en moyenne sur toutes les transactions. Version par classe (Mondrian ; Vovk et al., 2005) : un seuil par classe, garantie de 95 % pour les légitimes et pour les fraudes. Un ensemble {légitime, fraude} signale un cas ambigu, à renvoyer vers un analyste. Ces garanties supposent l'échangeabilité entre calibration et test, et ne valent qu'en moyenne sur le tirage du jeu de calibration.</p>
+
+<h2>4. Implémentation</h2>
+<table>
+  <tr><th>Élément</th><th>Choix</th></tr>
+  <tr><td>Architecture</td><td>MLP 31 → 256 → 128 → 64 → 1 (logit), ReLU, dropout 0,2 après chaque couche cachée, 49 409 paramètres, pas de BatchNorm</td></tr>
+  <tr><td>Optimisation</td><td>AdamW, taux 10<sup>−3</sup>, weight decay 10<sup>−4</sup>, mini-lots de 2 048, au plus 30 époques, patience 10</td></tr>
+  <tr><td>Sélection du modèle</td><td>point de contrôle de plus faible NLL de validation</td></tr>
+  <tr><td>MC Dropout</td><td>T = 50 passes, dropout actif à l'inférence (étude de T de 1 à 50)</td></tr>
+  <tr><td>Deep Ensemble</td><td>M = 5 réseaux, graines 0 à 4</td></tr>
+  <tr><td>Temperature scaling</td><td>τ ∈ [e<sup>−2,5</sup> ; e<sup>2,5</sup>], minimisation de la NLL sur la validation</td></tr>
+  <tr><td>Prédiction conforme</td><td>score LAC, α = 0,05, marginale et par classe, seuils appris sur la calibration du jour 1</td></tr>
+  <tr><td>Bootstrap</td><td>500 rééchantillonnages du jour 2, intervalles percentiles à 95 %</td></tr>
+</table>
+<p><b>Choix.</b> Pas de BatchNorm, pour que le mode MC (dropout actif) ne modifie que les masques. Un premier essai qui choisissait le modèle sur l'AUPRC de validation a été abandonné : avec 28 fraudes en validation, ce critère était trop bruité et arrêtait certains membres de l'ensemble après 3 à 4 époques. Avec la NLL, le meilleur point de contrôle des 5 réseaux est atteint entre les époques 10 et 19 ; l'entraînement s'arrête 10 époques plus tard. La validation sert à la fois à l'arrêt précoce et au temperature scaling, ce qui peut rendre τ légèrement optimiste ; le test et la calibration conforme n'interviennent jamais dans ces réglages.</p>
+<p><b>Matériel et durée.</b> CPU à 2 cœurs, Python 3.13, PyTorch 2.15, scikit-learn. Entraînement : 12 à 17 s par réseau (75 s pour l'ensemble). Expérience complète, avec le shift et le bootstrap : 6,3 min. Une deuxième exécution complète depuis le notebook donne exactement les mêmes résultats.</p>
+<p><b>Reproductibilité.</b> Un seul point d'entrée, <code>run_experiments.py</code>, écrit tous les résultats dans <code>results/results.json</code> ; <code>plots.py</code> trace toutes les figures depuis ce fichier ; <code>notebook.ipynb</code> exécute l'ensemble et affiche les tableaux. Toutes les graines sont fixées (découpage, initialisations, masques MC, bootstrap).</p>
+
+<h2>5. Performance, calibration et coût</h2>
+<p>Sur le jour 2, les trois méthodes détectent la fraude presque aussi bien : AUPRC de 80,9 % (classique), 82,0 % (MC Dropout) et 81,6 % (ensemble), avec des intervalles de confiance qui se chevauchent très largement. La différence porte surtout sur la <b>calibration</b> des transactions suspectes.</p>
+<table>
+  <tr><th>Jour 2 (140 021 transactions, 211 fraudes)</th><th class="n">AUPRC [IC 95 %]</th><th class="n">ROC-AUC</th><th class="n">Brier (×10<sup>−3</sup>)</th><th class="n">NLL (×10<sup>−3</sup>)</th><th class="n">ECE standard (×10<sup>−4</sup>)</th><th class="n">Écart de calibration, transactions suspectes</th></tr>
+  <tr><td>MLP classique</td><td class="n">80,9 % [75,7 ; 86,2]</td><td class="n">95,6 %</td><td class="n">0,622</td><td class="n">3,70</td><td class="n">4,2</td><td class="n">2,4 pts</td></tr>
+  <tr><td>MLP classique + TS (τ = 1,14)</td><td class="n">80,9 % [75,7 ; 86,2]</td><td class="n">95,6 %</td><td class="n">0,610</td><td class="n">3,50</td><td class="n">2,7</td><td class="n">1,1 pt</td></tr>
+  <tr><td>MC Dropout, T = 50</td><td class="n"><b>82,0 %</b> [76,8 ; 87,1]</td><td class="n">96,0 %</td><td class="n">0,579</td><td class="n">3,33</td><td class="n">2,2</td><td class="n">1,5 pt</td></tr>
+  <tr><td>MC Dropout + TS (τ = 1,04)</td><td class="n">82,0 % [76,8 ; 87,1]</td><td class="n">96,0 %</td><td class="n">0,579</td><td class="n"><b>3,31</b></td><td class="n">2,0</td><td class="n">1,2 pt</td></tr>
+  <tr><td>Deep Ensemble, M = 5</td><td class="n">81,6 % [76,2 ; 86,6]</td><td class="n"><b>96,1 %</b></td><td class="n"><b>0,565</b></td><td class="n">3,35</td><td class="n">3,0</td><td class="n">0,9 pt</td></tr>
+  <tr><td>Deep Ensemble + TS (τ = 1,06)</td><td class="n">81,5 % [76,1 ; 86,6]</td><td class="n">96,1 %</td><td class="n">0,566</td><td class="n">3,33</td><td class="n">3,1</td><td class="n"><b>0,7 pt</b></td></tr>
+</table>
+<p class="note">Écart de calibration : moyenne pondérée de |p prédite − taux de fraude observé| sur 10 groupes de même effectif, parmi les transactions avec p &gt; 0,1 % (figure 3).</p>
+<p><b>Pourquoi ne pas utiliser l'ECE standard.</b> L'ECE standard (15 groupes sur la confiance max(p, 1 − p)) vaut 0,02 à 0,04 % pour toutes les méthodes : elle est écrasée par les 99,8 % de transactions légitimes prédites à p ≈ 0, faciles à calibrer. Ce qui compte pour la décision, ce sont les probabilités des transactions suspectes. Sur celles-ci, le MLP classique est le plus mal calibré (2,4 points) : il est <b>sur-confiant</b> (τ = 1,14 &gt; 1), et le temperature scaling divise son écart par deux. MC Dropout et l'ensemble partent de plus bas, et l'ensemble reste le mieux calibré après TS (0,7 point). <b>Le MLP + TS (1,1 point) fait toutefois mieux que le MC Dropout sans TS (1,5 point)</b>, pour un coût négligeable : une grande partie du gain des méthodes bayésiennes est accessible par une simple correction de température.</p>
+<p><b>Précision de cette mesure.</b> Elle doit être lue avec prudence, pour deux raisons. (1) Le sous-ensemble p &gt; 0,1 % dépend de la méthode : 2 390 transactions pour le MLP brut, 5 731 après TS, 7 316 pour l'ensemble après TS ; les méthodes ne sont donc pas comparées exactement sur les mêmes transactions. (2) L'écart est dominé par le groupe des probabilités les plus élevées, qui contient la plupart des fraudes : pour le MLP brut, ce groupe a une probabilité moyenne de 0,90 pour un taux observé de 0,71, ce qui représente à lui seul 1,9 des 2,4 points. Avec environ 200 fraudes en jeu, les écarts de quelques dixièmes de point entre méthodes ne sont pas significatifs ; seul l'écart entre le MLP brut et les autres variantes est net. Le code calcule désormais un intervalle bootstrap de cet écart et une version sur un sous-ensemble commun à toutes les méthodes.</p>
+<p><b>Jour 1 (sans shift).</b> Sur le test in-distribution, l'AUPRC vaut 80,6 à 81,7 % et la ROC-AUC 98,4 à 98,7 % pour toutes les méthodes. Avec 28 fraudes seulement, les écarts entre méthodes ne sont pas interprétables. La ROC-AUC baisse au jour 2 (98,5 → 95,6 % pour le MLP classique) : le shift temporel dégrade surtout le classement des transactions peu suspectes. La baisse du taux de fraude entre les deux jours (0,194 → 0,151 %) explique aussi que la probabilité moyenne prédite au jour 2 (0,174 % pour le MLP) dépasse le taux observé.</p>
+<p><b>Décisions au seuil 0,5.</b> Les trois méthodes détectent 168 des 211 fraudes (rappel 79,6 %), avec 62 à 65 fausses alertes (précision 72 à 73 %). L'exactitude vaut 99,92 % pour toutes, à peine plus que les 99,85 % obtenus en prédisant toujours « légitime » : elle ne sert pas à comparer les méthodes.</p>
+<p><b>Coût de la décision bayésienne.</b> Le coût total sur le jour 2 vaut 9,3 à 9,7 k€ selon la méthode, avec un intervalle de confiance d'environ 4,5 à 16 k€ pour chacune : <b>aucune différence n'est significative</b>. Le coût est dominé par une soixantaine de fraudes manquées (61 à 68), dont quelques gros montants. Les variantes les mieux calibrées déclenchent plus d'alertes (99 pour le MLP brut, 129 après TS, 130 à 173 pour MC Dropout et l'ensemble) sans réduire assez les fraudes manquées pour baisser le coût. Avec 211 fraudes, le coût métier ne permet pas de départager les méthodes.</p>
+<p><b>Nombre de passes T et coût de calcul.</b> L'AUPRC du MC Dropout passe de 75,5 % avec une seule passe stochastique à 81,7 % avec T = 10, puis plafonne (82,0 % à T = 50) : il faut au moins 10 passes. À l'inférence, le MC Dropout (T = 50) prend 0,27 ms par transaction, contre 0,0014 ms pour le réseau classique et 0,0065 ms pour l'ensemble. Il est donc environ 40 fois plus lent que l'ensemble et 190 fois plus lent que le réseau classique, mais reste bien en dessous des contraintes de latence d'un paiement. L'ensemble coûte en revanche environ 4,4 fois plus d'entraînement (75 s contre 17 s) et 5 fois plus de mémoire.</p>
+<figure>
+  <img src="../../version_finale/figures/fig1_reliability.png" alt="Diagrammes de fiabilité">
+  <figcaption>Figure 3 — Fiabilité de p(fraude) sur le jour 2, avant (gauche) et après (droite) temperature scaling : taux de fraude observé en fonction de la probabilité prédite (échelles logarithmiques ; diagonale = calibration parfaite).</figcaption>
+</figure>
+<figure>
+  <img src="../../version_finale/figures/fig6_cost_T.png" alt="Coût et effet de T">
+  <figcaption>Figure 4 — Coût total de la décision bayésienne avec IC 95 % bootstrap (gauche) ; AUPRC du MC Dropout selon le nombre de passes T (droite).</figcaption>
+</figure>
+
+<h2>6. Incertitude sur les cas ambigus et abstention</h2>
+<p>L'incertitude repère bien les erreurs du modèle, et <b>renvoyer seulement 0,25 % des transactions (350 sur la journée) vers un analyste supprime environ 70 % des erreurs</b>. Les trois méthodes font presque jeu égal ; le MC Dropout prend un léger avantage quand le budget de vérification augmente.</p>
+<p><b>Les erreurs sont incertaines.</b> Pour repérer les erreurs du modèle (au seuil 0,5) à partir de l'entropie prédictive, l'AUROC vaut 91,3 % pour le MLP classique, 92,1 % pour le MC Dropout et 92,2 % pour l'ensemble. L'information mutuelle fait à peine mieux : 92,4 % (MC Dropout) et 92,3 % (ensemble). L'entropie moyenne des erreurs est 160 fois plus élevée que celle des décisions correctes pour le MLP classique (0,34 contre 0,0021 nat), et l'entropie des fraudes 80 fois plus élevée que celle des transactions légitimes (figure 5).</p>
+<figure>
+  <img src="../../version_finale/figures/fig2_uncertainty_hist.png" alt="Histogrammes d'entropie">
+  <figcaption>Figure 5 — Distribution de l'entropie prédictive (jour 2) pour les transactions légitimes bien classées, les fraudes détectées et les erreurs du modèle.</figcaption>
+</figure>
+<p><b>Abstention.</b> On renvoie vers un analyste, supposé infaillible, les transactions les plus incertaines, et l'on compte les erreurs restantes sur les autres.</p>
+<table>
+  <tr><th>Part du jour 2 envoyée à un analyste</th><th class="n">Transactions</th><th class="n">Erreurs restantes : MLP classique</th><th class="n">MC Dropout (entropie)</th><th class="n">MC Dropout (info. mutuelle)</th><th class="n">Deep Ensemble (entropie)</th></tr>
+  <tr><td>0 %</td><td class="n">0</td><td class="n">108 (43 fraudes manquées)</td><td class="n">107 (43)</td><td class="n">107 (43)</td><td class="n">106 (43)</td></tr>
+  <tr><td>0,1 %</td><td class="n">140</td><td class="n">49 (36)</td><td class="n">48 (36)</td><td class="n">56 (34)</td><td class="n"><b>43</b> (36)</td></tr>
+  <tr><td>0,25 %</td><td class="n">350</td><td class="n">31 (30)</td><td class="n"><b>29</b> (29)</td><td class="n">36 (29)</td><td class="n">32 (32)</td></tr>
+  <tr><td>1 %</td><td class="n">1 400</td><td class="n">28 (28)</td><td class="n">28 (28)</td><td class="n"><b>26</b> (26)</td><td class="n">27 (27)</td></tr>
+  <tr><td>5 %</td><td class="n">7 001</td><td class="n">20 (20)</td><td class="n">19 (19)</td><td class="n"><b>16</b> (16)</td><td class="n">22 (22)</td></tr>
+</table>
+<p><b>Lecture.</b> Les premières vérifications sont très rentables : avec 140 transactions examinées (0,1 %), on élimine plus des trois quarts des fausses alertes ; avec 350 (0,25 %), il ne reste presque plus que des fraudes manquées. Au-delà, chaque vérification supplémentaire rapporte peu : il faut passer de 1 400 à 7 000 transactions examinées pour récupérer encore 5 à 10 fraudes. Ces fraudes restantes sont des fraudes sur lesquelles le modèle est sûr de lui : leur probabilité prédite est proche de 0 et leur entropie faible. Aucune mesure d'incertitude ne peut les repérer, puisque le modèle ne doute pas.</p>
+<p><b>Quand la part épistémique aide.</b> Pour de petits budgets, l'entropie totale est le meilleur score : les cas ambigus sont d'abord des transactions où p ≈ 0,5. Pour un budget de 5 %, l'information mutuelle du MC Dropout laisse 16 fraudes manquées contre 19 à 22 pour les autres scores. Elle repère des transactions à probabilité faible mais instable d'une passe à l'autre, que l'entropie seule classe comme sûres. L'écart reste faible (3 à 6 fraudes sur 211).</p>
+<figure>
+  <img src="../../version_finale/figures/fig3_abstention.png" alt="Courbes d'abstention">
+  <figcaption>Figure 6 — Fraudes manquées (gauche) et erreurs totales (droite) restantes selon la part de transactions renvoyées à un analyste.</figcaption>
+</figure>
+
+<h2>7. Prédiction conforme et distribution shift</h2>
+<p>Sur des données aussi déséquilibrées, la prédiction conforme marginale respecte sa garantie de 95 % mais ne couvre presque aucune fraude. Il faut la version par classe, qui couvre 91 à 92 % des fraudes du jour 2. Sous un shift fort, toutes les garanties se dégradent.</p>
+<h3>7.1 Ensembles de prédiction (α = 0,05, calibrés sur le jour 1)</h3>
+<table>
+  <tr><th>Probabilités, version</th><th class="n">Couverture globale, jour 2</th><th class="n">Couverture légitimes</th><th class="n">Couverture fraudes</th><th class="n">Cas ambigus {légit., fraude}</th><th class="n">Ensembles {fraude} seule</th><th class="n">Ensembles vides</th></tr>
+  <tr><td>MLP classique + TS, marginal</td><td class="n">95,5 %</td><td class="n">95,6 %</td><td class="n">9,5 %</td><td class="n">0 %</td><td class="n">0,01 %</td><td class="n">4,5 %</td></tr>
+  <tr><td>MC Dropout + TS, marginal</td><td class="n">95,3 %</td><td class="n">95,5 %</td><td class="n">2,8 %</td><td class="n">0 %</td><td class="n">0 %</td><td class="n">4,7 %</td></tr>
+  <tr><td>Deep Ensemble + TS, marginal</td><td class="n">92,7 %</td><td class="n">92,8 %</td><td class="n">0 %</td><td class="n">0 %</td><td class="n">0 %</td><td class="n">7,3 %</td></tr>
+  <tr><td>MLP classique + TS, par classe</td><td class="n">95,4 %</td><td class="n">95,4 %</td><td class="n">91,0 %</td><td class="n">1,99 %</td><td class="n">4,7 %</td><td class="n">0 %</td></tr>
+  <tr><td>MC Dropout + TS, par classe</td><td class="n">95,3 %</td><td class="n">95,3 %</td><td class="n">91,9 %</td><td class="n">1,10 %</td><td class="n">4,9 %</td><td class="n">0 %</td></tr>
+  <tr><td>Deep Ensemble + TS, par classe</td><td class="n">92,7 %</td><td class="n">92,7 %</td><td class="n">92,4 %</td><td class="n">0,35 %</td><td class="n">7,5 %</td><td class="n">0 %</td></tr>
+</table>
+<p><b>Pourquoi la version marginale échoue.</b> Le quantile est calculé sur des scores à 99,8 % légitimes : le seuil q̂ (≈ 0,0009) est si petit que l'étiquette « fraude » n'entre presque jamais dans l'ensemble. La garantie de 95 % est tenue en moyenne… en couvrant les légitimes et en ignorant les fraudes. C'est exactement l'échec qu'une garantie marginale autorise.</p>
+<p><b>Par classe, la garantie a un prix.</b> Le seuil propre à la classe fraude (q̂ ≈ 0,9994) fait entrer « fraude » dans l'ensemble dès que p(fraude) dépasse environ 0,06 %. On couvre ainsi 91 à 92 % des fraudes du jour 2 (89 à 93 % au jour 1, avec seulement 28 fraudes). Le prix est élevé : 4,7 à 7,5 % des transactions reçoivent l'ensemble {fraude} seul, soit <b>6 600 à 10 500 alertes sur la journée</b>, bien au-delà d'un budget d'analyste de 0,25 à 1 %. Le nombre de cas ambigus mesure la netteté du modèle : 2 % pour le MLP classique, 1,1 % pour le MC Dropout et 0,35 % pour l'ensemble. Avec 56 fraudes de calibration, la couverture visée pour les fraudes ne peut pas dépasser environ 98 % (α ≥ 1/57) ; des niveaux plus exigeants demanderaient davantage de fraudes étiquetées.</p>
+<p><b>Effet du shift temporel.</b> La calibration conforme vient du jour 1. Au jour 2, la couverture des fraudes (91 à 92 %) est sous la cible, mais cet écart n'est pas significatif : avec 56 fraudes de calibration, la couverture conditionnelle à ce jeu suit une loi Beta(55, 2), de moyenne 96,5 % et d'écart-type 2,4 points, et l'estimation sur 211 fraudes ajoute environ 1,5 point d'erreur ; l'écart observé représente moins de 2 écarts-types, et le test du jour 1 donne des valeurs comparables (89 à 93 %). Nous ne pouvons donc pas conclure que le changement de jour rompt l'échangeabilité pour les fraudes. En revanche, la couverture des légitimes de l'ensemble tombe à 92,7 % : avec près de 29 000 légitimes en calibration et 140 000 en test, cet écart de plus de 2 points est très significatif. Le shift temporel est donc réel, mais il ne se voit nettement que là où l'on dispose d'assez de données.</p>
+<figure>
+  <img src="../../version_finale/figures/fig5_conformal.png" alt="Prédiction conforme">
+  <figcaption>Figure 7 — Couverture des fraudes (symboles pleins) et des légitimes (creux), versions marginale et par classe (gauche) ; part de cas ambigus au jour 2 (droite).</figcaption>
+</figure>
+<h3>7.2 Shift de covariables : bruit croissant au jour 2</h3>
+<table>
+  <tr><th>Bruit σ</th><th class="n">AUPRC MLP classique</th><th class="n">AUPRC MC Dropout</th><th class="n">AUPRC Ensemble</th><th class="n">Couverture conforme des fraudes (Ensemble)</th><th class="n">Entropie moyenne (Ensemble, nat)</th></tr>
+  <tr><td>0</td><td class="n">80,9 %</td><td class="n">82,0 %</td><td class="n">81,5 %</td><td class="n">92,4 %</td><td class="n">0,0030</td></tr>
+  <tr><td>0,25</td><td class="n">79,7 %</td><td class="n">81,4 %</td><td class="n">80,7 %</td><td class="n">91,0 %</td><td class="n">0,0031</td></tr>
+  <tr><td>0,5</td><td class="n">78,3 %</td><td class="n">79,8 %</td><td class="n">79,8 %</td><td class="n">89,6 %</td><td class="n">0,0034</td></tr>
+  <tr><td>0,75</td><td class="n">73,9 %</td><td class="n">76,1 %</td><td class="n">76,5 %</td><td class="n">89,1 %</td><td class="n">0,0036</td></tr>
+  <tr><td>1</td><td class="n">74,1 %</td><td class="n">74,9 %</td><td class="n">76,9 %</td><td class="n">85,8 %</td><td class="n">0,0036</td></tr>
+  <tr><td>1,25</td><td class="n">69,9 %</td><td class="n">71,1 %</td><td class="n"><b>72,6 %</b></td><td class="n">84,4 %</td><td class="n">0,0037</td></tr>
+</table>
+<p><b>Lecture.</b> Le bruit dégrade la détection de 11 points d'AUPRC pour le MLP classique et de 9 points pour l'ensemble, qui reste le plus robuste au bruit le plus fort. La baisse n'est pas parfaitement monotone (σ = 0,75 et σ = 1 donnent des valeurs proches) : chaque niveau de bruit est un seul tirage, et 211 fraudes laissent une incertitude de plusieurs points. L'incertitude moyenne augmente avec le bruit, davantage pour le MC Dropout (+55 %) que pour le MLP classique (+28 %) et l'ensemble (+22 %). Mais elle augmente trop peu pour compenser : la couverture conforme des fraudes chute de 91-92 % à 84 % pour toutes les méthodes. Contrairement au cas du jour 2 sans bruit, cette baisse d'environ 8 points dépasse nettement l'incertitude statistique : <b>sous un shift fort, la garantie conforme ne tient plus</b>, quelle que soit la qualité de l'estimation d'incertitude.</p>
+<figure>
+  <img src="../../version_finale/figures/fig4_shift.png" alt="Shift de covariables">
+  <figcaption>Figure 8 — AUPRC, entropie moyenne et couverture conforme des fraudes selon l'intensité du bruit ajouté au jour 2.</figcaption>
+</figure>
+
+<h2>8. Analyse critique, limites et conclusion</h2>
+<h3>8.1 Ce que montrent les résultats</h3>
+<ol>
+  <li><b>Sur ce jeu, l'incertitude bayésienne améliore la qualité des probabilités plus que la détection.</b> MC Dropout et Deep Ensemble gagnent 0,6 à 1,1 point d'AUPRC, ce qui n'est pas significatif. Ils réduisent l'erreur de calibration sur les transactions suspectes (2,4 → 0,7 à 1,5 point), mais le temperature scaling seul ramène déjà le MLP classique à 1,1 point.</li>
+  <li><b>Le MC Dropout est un gain « gratuit » à l'entraînement</b>, conforme au sujet : sans réentraîner, il améliore NLL, Brier et calibration du même réseau, à condition d'utiliser au moins 10 passes. Il ne fait cependant pas mieux qu'un MLP corrigé par temperature scaling sur la calibration, et coûte 190 fois plus cher à l'inférence.</li>
+  <li><b>L'incertitude sert surtout à organiser le travail humain.</b> Elle repère les erreurs avec une AUROC d'environ 92 %, et 0,25 % de vérifications manuelles suppriment 70 % des erreurs. Les fraudes restantes sont des fraudes « confiantes », invisibles à toute mesure d'incertitude.</li>
+  <li><b>Les garanties conformes doivent être pensées par classe.</b> La version marginale est vide de sens pour la fraude (0 à 9,5 % de fraudes couvertes) ; la version par classe en couvre 91 à 92 %, au prix de 5 à 7,5 % de transactions signalées.</li>
+  <li><b>Les garanties ne survivent pas à un shift fort.</b> Le changement de jour dégrade nettement la couverture des légitimes pour l'ensemble ; pour les fraudes, l'écart à la cible reste dans le bruit statistique. Avec du bruit, la couverture des fraudes tombe à 84 %, cette fois de façon significative.</li>
+</ol>
+<h3>8.2 Limites</h3>
+<ul>
+  <li><b>Très peu de fraudes.</b> 169 fraudes d'entraînement, 28 en validation, 56 en calibration conforme, 28 en test jour 1. Les intervalles de confiance du jour 2 (environ ±5 points d'AUPRC) sont plus larges que les écarts entre méthodes : aucun classement n'est statistiquement établi. L'écart de calibration repose lui aussi sur environ 200 fraudes.</li>
+  <li><b>Une seule graine d'entraînement.</b> Les intervalles bootstrap mesurent la variabilité due à l'échantillon de test, pas celle due à l'initialisation des réseaux. L'ensemble atténue en partie ce problème (5 graines), mais pas le MLP classique ni le MC Dropout, qui reposent sur un seul réseau.</li>
+  <li><b>Deux jours seulement.</b> Le shift temporel testé est faible (jour 1 → jour 2) ; une vraie dérive se mesure sur des semaines ou des mois, avec l'apparition de nouveaux schémas de fraude.</li>
+  <li><b>Bruit synthétique.</b> Le bruit gaussien sur des composantes ACP n'est qu'un modèle grossier de la dérive réelle.</li>
+  <li><b>Variables anonymisées.</b> L'ACP empêche toute interprétation métier des cas ambigus et ne permet pas de construire des variables comportementales (historique du porteur). L'heure de la journée repose sur l'hypothèse que l'enregistrement commence vers minuit.</li>
+  <li><b>Une seule architecture et un seul taux de dropout (0,2)</b>, non optimisés pour l'incertitude. Le lien entre MC Dropout et inférence variationnelle est lui-même approché, et l'est davantage avec le weight decay découplé d'AdamW.</li>
+  <li><b>Coût simplifié.</b> 5 € par vérification, montant intégral pour une fraude manquée ; le coût réel (récupération partielle, perte de client) est plus complexe, et l'analyste n'est pas infaillible.</li>
+</ul>
+<h3>8.3 Recommandation et perspectives</h3>
+<p>Pour un système de détection en production, nous recommandons : (1) au minimum un <b>temperature scaling</b> du réseau existant, puis le MC Dropout avec T = 10 à 20 passes ou un Deep Ensemble si l'on peut entraîner plusieurs modèles, pour obtenir des probabilités mieux calibrées et un score d'incertitude ; (2) une <b>file de vérification alimentée par l'entropie prédictive</b>, dimensionnée autour de 0,25 à 1 % des transactions ; (3) une <b>prédiction conforme par classe</b> pour garantir un taux minimal de fraudes signalées, recalibrée régulièrement sur les dernières transactions étiquetées, en gardant en tête qu'elle signale 5 à 7,5 % des transactions.</p>
+<p>Pistes : répéter l'expérience sur plusieurs graines d'entraînement et plusieurs taux de dropout (le script <code>run_ablations.py</code> est prêt) ; évaluer sur une période plus longue ou sur IEEE-CIS ; prédiction conforme adaptative au shift (pondération des données récentes) ; régler le taux de dropout sur la vraisemblance de validation ; comparer à un gradient boosting calibré.</p>
+
+<h2>Références</h2>
+<div class="refs">
+<p>Angelopoulos, A. N. &amp; Bates, S. (2023). Conformal Prediction: A Gentle Introduction. <i>Foundations and Trends in Machine Learning</i>.</p>
+<p>Dal Pozzolo, A., Caelen, O., Johnson, R. A. &amp; Bontempi, G. (2015). Calibrating Probability with Undersampling for Unbalanced Classification. <i>IEEE SSCI</i>.</p>
+<p>Gal, Y. &amp; Ghahramani, Z. (2016). Dropout as a Bayesian Approximation: Representing Model Uncertainty in Deep Learning. <i>ICML</i>.</p>
+<p>Guo, C., Pleiss, G., Sun, Y. &amp; Weinberger, K. Q. (2017). On Calibration of Modern Neural Networks. <i>ICML</i>.</p>
+<p>Lakshminarayanan, B., Pritzel, A. &amp; Blundell, C. (2017). Simple and Scalable Predictive Uncertainty Estimation using Deep Ensembles. <i>NeurIPS</i>.</p>
+<p>Loshchilov, I. &amp; Hutter, F. (2019). Decoupled Weight Decay Regularization. <i>ICLR</i>.</p>
+<p>Ovadia, Y. et al. (2019). Can You Trust Your Model's Uncertainty? Evaluating Predictive Uncertainty Under Dataset Shift. <i>NeurIPS</i>.</p>
+<p>Sadinle, M., Lei, J. &amp; Wasserman, L. (2019). Least Ambiguous Set-Valued Classifiers with Bounded Error Levels. <i>JASA</i>.</p>
+<p>Saito, T. &amp; Rehmsmeier, M. (2015). The Precision-Recall Plot Is More Informative than the ROC Plot When Evaluating Binary Classifiers on Imbalanced Datasets. <i>PLOS ONE</i>.</p>
+<p>Vovk, V., Gammerman, A. &amp; Shafer, G. (2005). <i>Algorithmic Learning in a Random World</i>. Springer.</p>
+</div>
+<p class="note">Code, notebook exécuté et résultats bruts (<code>results/results.json</code>) : dépôt du projet, dossier <code>version_finale/</code>.</p>
+
+</body>
+</html>

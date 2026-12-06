@@ -39,6 +39,19 @@ python plots.py                      # figures/*.png
 ou exécuter `notebook.ipynb` (même pipeline, avec tableaux et figures ; fourni déjà exécuté).
 Test rapide : `python run_experiments.py --quick --out /tmp/test`.
 
+Variabilité d'entraînement et taux de dropout (environ 25 min sur CPU) :
+
+```bash
+python run_ablations.py      # graines d'entraînement 1 et 2, dropout 0,1 et 0,3 -> results/ablations/summary.json
+```
+
+Les graines 1 et 2 gardent le même découpage (`--split_seed 0`) : seuls changent les initialisations (réseaux 10·s à 10·s + 4, sans recouvrement entre graines) et les masques MC.
+
+> Note : `results/results.json` a été produit avant l'ajout de l'intervalle bootstrap de l'écart de calibration
+> (`ece_suspicious_ci`), de l'écart mesuré sur un sous-ensemble commun à toutes les méthodes (`calibration_common`)
+> et de la correction du coût par passe MC (`mc_T[].approx_inference_s`). Ces champs apparaissent après une nouvelle
+> exécution ; les autres chiffres sont inchangés (mêmes graines).
+
 Toutes les graines sont fixées : deux exécutions complètes donnent exactement les mêmes chiffres. Les résultats du
 rapport ont été obtenus sur CPU (2 cœurs), Python 3.13, PyTorch 2.15, scikit-learn, en 6,3 min.
 
@@ -58,6 +71,7 @@ test 10 % (28). Jour 2 entier : test principal (140 021 transactions, 211 fraude
 ├── run_experiments.py      # point d'entrée -> results/results.json
 ├── plots.py                # figures du rapport depuis results.json
 ├── build_notebook.py       # régénère notebook.ipynb
+├── run_ablations.py        # graines d'entraînement et taux de dropout
 ├── src/
 │   ├── data.py             # chargement, variables, découpage temporel, bruit
 │   ├── models.py           # MLP à dropout (vraisemblance de Bernoulli)
@@ -78,4 +92,6 @@ test 10 % (28). Jour 2 entier : test principal (140 021 transactions, 211 fraude
 | `--dropout` | 0.2 | taux de dropout |
 | `--alpha` | 0.05 | niveau d'erreur de la prédiction conforme |
 | `--boot` | 500 | rééchantillonnages bootstrap pour les intervalles de confiance |
+| `--seed` | 0 | graine des initialisations, des masques MC et du bootstrap |
+| `--split_seed` | 0 | graine du découpage |
 | `--quick` | — | test rapide |
