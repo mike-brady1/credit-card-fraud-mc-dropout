@@ -1,5 +1,11 @@
 # Détection de fraude bancaire et incertitude : réseau classique vs MC Dropout
 
+> **Version rendue : [`version_finale/`](version_finale/)** (PyTorch). C'est le code qui produit tous les chiffres et figures du rapport
+> ([`reports/final/Rapport_Projet_PML_Sujet4_Fraude.pdf`](reports/final/Rapport_Projet_PML_Sujet4_Fraude.pdf)) et des slides
+> ([`reports/final/Slides_Projet_PML_Sujet4_Fraude.pptx`](reports/final/Slides_Projet_PML_Sujet4_Fraude.pptx)) :
+> MLP 256-128-64, découpage jour 1 → jour 2, résultats bruts dans `version_finale/results/results.json`.
+> Le reste du dépôt (`src/`, `scripts/`, `configs/`, Keras) est le prototype exploratoire qui a précédé cette version.
+
 Projet de groupe, cours de Probabilistic Machine Learning (sujet n°4).
 
 ## Objectif
