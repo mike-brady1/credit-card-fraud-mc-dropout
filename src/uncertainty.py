@@ -16,23 +16,25 @@ from __future__ import annotations
 
 import numpy as np
 import tensorflow as tf
+from scipy.special import expit
 
 EPS = 1e-12
 
 
 def sigmoid(z: np.ndarray) -> np.ndarray:
-    return 1 / (1 + np.exp(-z))
+    """Sigmoïde stable, en float64 (évite exp overflow et p arrondi à 0 ou 1)."""
+    return expit(np.asarray(z, dtype=np.float64))
 
 
 def binary_entropy(p: np.ndarray) -> np.ndarray:
-    p = np.clip(p, EPS, 1 - EPS)
+    p = np.clip(np.asarray(p, dtype=np.float64), EPS, 1 - EPS)
     return -(p * np.log(p) + (1 - p) * np.log(1 - p))
 
 
 def _logits(model, X: np.ndarray, training: bool, batch_size: int = 8192) -> np.ndarray:
     out = []
     for i in range(0, len(X), batch_size):
-        out.append(model(tf.constant(X[i:i + batch_size]), training=training).numpy())
+        out.append(model(tf.constant(X[i:i + batch_size]), training=training).numpy().astype(np.float64))
     return np.concatenate(out)
 
 

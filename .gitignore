@@ -33,5 +33,6 @@ models/
 Thumbs.db
 
 # Sorties générées par scripts/run_experiment.py
-reports/summary.json
+reports/summary.json   # sortie du run par défaut (les runs de configs/exp/ sont versionnés)
 .pytest_cache/
+!reports/**/*.csv

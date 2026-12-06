@@ -26,20 +26,22 @@ def _save(fig, path):
 
 
 def plot_risk_coverage(selective: dict, path: str) -> None:
-    """Deux panneaux : erreur selon la couverture, et part des fraudes envoyées à l'analyste."""
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+    """Part des fraudes captées et taux d'erreur selon la part de cas envoyés à l'analyste."""
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4))
     for name, r in selective.items():
-        cov = np.array(r["coverage"])
-        axes[0].plot(cov, r["pr_auc"], "o-", label=name, color=_c(name))
-        axes[1].plot(1 - cov, r["fraud_deferred"], "o-", label=name, color=_c(name))
-    axes[0].set(xlabel="Couverture (part des transactions décidées automatiquement)",
-                ylabel="PR-AUC sur les cas conservés", title="Courbe de rejet")
-    axes[1].set(xlabel="Part des transactions envoyées à l'analyste",
-                ylabel="Part des fraudes envoyées à l'analyste",
-                title="Fraudes captées par l'abstention")
-    axes[1].plot([0, 0.5], [0, 0.5], "k--", lw=1, label="Rejet aléatoire")
+        rej = 1 - np.array(r["coverage"])
+        m = rej > 0
+        col = _c(name.split(" (")[0])
+        ls = "--" if "entropie" in name else "-"
+        axes[0].plot(100 * rej[m], 100 * np.array(r["fraud_deferred"])[m], "o", ls=ls, label=name, color=col)
+        axes[1].plot(100 * rej, 100 * np.array(r["error"]), "o", ls=ls, label=name, color=col)
+    axes[0].plot([0.1, 10], [0.1, 10], "k:", lw=1, label="Rejet aléatoire")
+    axes[0].set(xscale="log", xlabel="Transactions envoyées à l'analyste (%)",
+                ylabel="Fraudes envoyées à l'analyste (%)", title="Fraudes captées par l'abstention")
+    axes[1].set(xlabel="Transactions envoyées à l'analyste (%)",
+                ylabel="Taux d'erreur sur les cas décidés (%)", title="Erreur résiduelle (seuil 0,5)")
     for ax in axes:
-        ax.legend(); ax.grid(alpha=.3)
+        ax.legend(fontsize=8); ax.grid(alpha=.3)
     _save(fig, path)
 
 
@@ -65,10 +67,13 @@ def plot_uncertainty_vs_error(y, p, unc, path: str, threshold: float = 0.5,
     """Distribution de l'incertitude pour les prédictions justes et fausses."""
     wrong = (p >= threshold).astype(int) != y
     fig, ax = plt.subplots(figsize=(6, 4))
-    bins = np.logspace(np.log10(max(unc.min(), 1e-8)), np.log10(unc.max() + 1e-12), 40)
-    ax.hist(unc[~wrong], bins=bins, alpha=.6, density=True, label=f"Correctes (n={(~wrong).sum()})")
-    ax.hist(unc[wrong], bins=bins, alpha=.6, density=True, label=f"Erreurs (n={wrong.sum()})")
-    ax.set(xscale="log", xlabel=label, ylabel="Densité",
+    u = np.clip(unc, 1e-10, None)
+    bins = np.logspace(np.log10(u.min()), np.log10(u.max()), 40)
+    for mask, lab, col in [(~wrong, f"Correctes (n={(~wrong).sum()})", "#1f77b4"),
+                           (wrong, f"Erreurs (n={wrong.sum()})", "#d62728")]:
+        ax.hist(u[mask], bins=bins, weights=np.full(mask.sum(), 100 / max(mask.sum(), 1)),
+                histtype="step", lw=2, label=lab, color=col)
+    ax.set(xscale="log", xlabel=label, ylabel="% du groupe",
            title="L'incertitude signale-t-elle les erreurs ?")
     ax.legend()
     _save(fig, path)

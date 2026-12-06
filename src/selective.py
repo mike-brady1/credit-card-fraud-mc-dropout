@@ -14,8 +14,8 @@ def risk_coverage(y, p, uncertainty, threshold: float = 0.5, coverages=None) -> 
     Retourne le taux d'erreur, la PR-AUC sur les cas gardés, et la part des
     fraudes envoyées à l'analyste (cas rejetés).
     """
-    if coverages is None:
-        coverages = np.linspace(0.5, 1.0, 11)
+    if coverages is None:  # taux de rejet de 0 à 10 % (zone utile en pratique)
+        coverages = 1 - np.array([0, .001, .002, .005, .01, .02, .03, .05, .1])
     order = np.argsort(uncertainty)  # du plus sûr au plus incertain
     n, n_fraud = len(y), max(int(y.sum()), 1)
     out = {"coverage": [], "error": [], "pr_auc": [], "fraud_deferred": []}

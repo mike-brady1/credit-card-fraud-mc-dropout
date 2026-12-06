@@ -71,6 +71,16 @@ python -m pytest -q                                           # tests
 
 Le script écrit `metrics_test.csv`, `metrics_shift.csv`, `summary.json` et les figures dans `reports/`.
 
+### Expériences du rapport
+
+```bash
+python scripts/run_experiment.py --config configs/exp/stratified.yaml    # référence (split stratifié)
+python scripts/run_experiment.py --config configs/exp/temporal.yaml      # shift temporel jour 1 → jour 2
+python scripts/run_experiment.py --config configs/exp/pos_weight50.yaml  # effet de la pondération des classes
+```
+
+Chaque expérience écrit ses tableaux, sa sortie console (`log.txt`) et ses figures dans `reports/<expérience>/`. Les figures d'EDA (`reports/figures/eda_*.png`) viennent de `notebooks/01_eda.ipynb`.
+
 ## Installation
 
 ```bash
