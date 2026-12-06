@@ -31,3 +31,7 @@ models/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Sorties générées par scripts/run_experiment.py
+reports/summary.json
+.pytest_cache/

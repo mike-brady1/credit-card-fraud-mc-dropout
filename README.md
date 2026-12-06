@@ -34,7 +34,42 @@ data/          # creditcard.csv en local uniquement (non versionné)
 notebooks/     # exploration et expériences (01_eda.ipynb, 02_baseline.ipynb, ...)
 src/           # code réutilisable (préparation, modèles, métriques)
 reports/       # rapport, figures, slides
+configs/       # hyperparamètres (default.yaml)
+scripts/       # run_experiment.py : pipeline de bout en bout
+tests/         # tests rapides (pytest)
 ```
+
+### Modules de `src/`
+
+| Fichier | Contenu | Rôle |
+|---|---|---|
+| `data.py` | chargement, prétraitement, splits stratifié / temporel (jour 1 → jour 2) | A |
+| `metrics.py` | PR-AUC, Brier, NLL, ECE globale et par classe | A |
+| `calibration.py` | temperature scaling, diagrammes de fiabilité | A |
+| `models.py`, `train.py` | réseau dense Keras (sortie logit), early stopping, poids de classes | B |
+| `selective.py` | courbes de rejet (risque-couverture, fraudes envoyées à l'analyste) | B |
+| `uncertainty.py` | MC Dropout (`model(x, training=True)`), entropie, information mutuelle | C |
+| `shift.py` | distribution shift synthétique (bruit gaussien) | à attribuer |
+| `conformal.py` | prédiction conforme Mondrian (bonus) | à attribuer |
+
+## Exigences du barème à couvrir en plus
+
+Ces points sont obligatoires dans le sujet et sont déjà prévus dans le code :
+
+- **Distribution shift / OOD (15 % de la note)** : split temporel (`data.split: temporal`) et bruit gaussien croissant.
+- **NLL** et **coût de calcul** (temps d'entraînement et d'inférence) de chaque approche.
+- **Temperature scaling** après l'entraînement, appris sur un jeu de calibration séparé.
+- Bonus : prédiction conforme avec couverture empirique par classe.
+
+## Lancer le pipeline
+
+```bash
+python scripts/run_experiment.py --synthetic --fast           # test rapide sans le CSV
+python scripts/run_experiment.py --config configs/default.yaml  # vraie expérience
+python -m pytest -q                                           # tests
+```
+
+Le script écrit `metrics_test.csv`, `metrics_shift.csv`, `summary.json` et les figures dans `reports/`.
 
 ## Installation
 

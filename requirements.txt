@@ -7,3 +7,6 @@ tensorflow>=2.15
 imbalanced-learn>=0.12
 jupyter>=1.0
 kaggle>=1.6
+scipy>=1.11
+pyyaml>=6.0
+pytest>=8.0
