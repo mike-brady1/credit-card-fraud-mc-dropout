@@ -11,6 +11,7 @@ import numpy as np  # noqa: E402
 from scipy.optimize import minimize_scalar  # noqa: E402
 
 from .metrics import nll, reliability_curve  # noqa: E402
+from .plots import COLORS  # noqa: E402
 
 
 def fit_temperature(logits: np.ndarray, y: np.ndarray) -> float:
@@ -33,7 +34,7 @@ def plot_reliability(results: dict[str, tuple[np.ndarray, np.ndarray]], path: st
     ax.plot([0, 1], [0, 1], "k--", lw=1, label="Calibration parfaite")
     for name, (y, p) in results.items():
         conf, freq, _ = reliability_curve(y, p, n_bins)
-        ax.plot(conf, freq, "o-", label=name)
+        ax.plot(conf, freq, "o-", label=name, color=COLORS.get(name))
     ax.set_xlabel("Probabilité de fraude prédite")
     ax.set_ylabel("Fréquence de fraude observée")
     ax.set_title(title)
