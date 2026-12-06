@@ -15,7 +15,7 @@ EPS = 1e-12
 
 
 def nll(y: np.ndarray, p: np.ndarray) -> float:
-    p = np.clip(p, EPS, 1 - EPS)
+    p = np.clip(np.asarray(p, dtype=np.float64), EPS, 1 - EPS)
     return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
 
 
@@ -38,9 +38,16 @@ def ece(y: np.ndarray, p: np.ndarray, n_bins: int = 15, strategy: str = "uniform
     return float(total)
 
 
-def classwise_ece(y: np.ndarray, p: np.ndarray, n_bins: int = 15) -> dict:
-    """ECE calculée séparément sur la proba de chaque classe."""
-    return {"ece_class1": ece(y, p, n_bins), "ece_class0": ece(1 - y, 1 - p, n_bins)}
+def ece_top(y: np.ndarray, p: np.ndarray, top: float = 0.01, n_bins: int = 10) -> float:
+    """ECE (bins à effectif égal) restreinte aux `top` % de scores les plus élevés.
+
+    En binaire, l'ECE « par classe » est identique pour les deux classes : elle
+    n'apporte rien. Ici, on mesure la calibration là où se prennent les
+    décisions (scores élevés), au lieu de la noyer dans les ~99,8 % de
+    transactions légitimes à p ≈ 0.
+    """
+    m = p >= np.quantile(p, 1 - top)
+    return ece(y[m], p[m], n_bins, strategy="quantile")
 
 
 def reliability_curve(y, p, n_bins: int = 15):
@@ -69,5 +76,5 @@ def evaluate(y: np.ndarray, p: np.ndarray, threshold: float = 0.5) -> dict:
         "f1": float(f1_score(y, yhat, zero_division=0)),
         "accuracy": float((yhat == y).mean()),
     }
-    out.update(classwise_ece(y, p))
+    out["ece_top1pct"] = ece_top(y, p, 0.01)
     return out

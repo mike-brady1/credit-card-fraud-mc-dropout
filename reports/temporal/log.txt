@@ -1,0 +1,36 @@
+Train 72392 (fraudes 0.195%) | test 28958
+Entraînement MLP…
+Entraînement Deep Ensemble (5 membres)…
+Température apprise : T = 1.273
+
+=== Test (i.i.d.) ===
+                pr_auc  roc_auc   brier     nll     ece  ece_quantile  precision  recall      f1  accuracy  ece_top1pct
+method                                                                                                                
+MLP            0.8137   0.9623  0.0006  0.0040  0.0005        0.0003     0.8148  0.7857  0.8000    0.9992       0.0183
+MC Dropout     0.8069   0.9674  0.0006  0.0037  0.0003        0.0003     0.8148  0.7857  0.8000    0.9992       0.0289
+Deep Ensemble  0.8320   0.9642  0.0006  0.0038  0.0006        0.0004     0.8302  0.7857  0.8073    0.9993       0.0174
+MLP + TS       0.8137   0.9623  0.0006  0.0037  0.0004        0.0003     0.8148  0.7857  0.8000    0.9992       0.0332
+
+=== Shift temporel (jour 2) ===
+                pr_auc   brier     nll  ece_top1pct  mean_entropy  mean_mutual_info
+method                                                                            
+MLP            0.8146  0.0005  0.0035       0.0276        0.0016            0.0000
+MC Dropout     0.8182  0.0005  0.0032       0.0377        0.0035            0.0006
+Deep Ensemble  0.8030  0.0005  0.0035       0.0243        0.0019            0.0001
+
+=== Fraudes envoyées à l'analyste selon le % de transactions rejetées ===
+                                0.0%   0.1%   0.2%   0.5%   1.0%   2.0%   3.0%   5.0%  10.0%
+MLP (entropie)                   0.0  0.339  0.589  0.786  0.857  0.875  0.875  0.875  0.929
+MC Dropout (info. mutuelle)      0.0  0.250  0.518  0.839  0.839  0.857  0.857  0.875  0.893
+MC Dropout (entropie)            0.0  0.339  0.625  0.839  0.857  0.875  0.875  0.875  0.911
+Deep Ensemble (info. mutuelle)   0.0  0.321  0.643  0.839  0.857  0.875  0.875  0.893  0.929
+Deep Ensemble (entropie)         0.0  0.304  0.696  0.839  0.857  0.893  0.893  0.911  0.929
+
+=== Conforme (alpha=0.1) ===
+                coverage  avg_set_size  frac_ambiguous  frac_empty  coverage_class0  coverage_class1
+MLP              0.9043        0.9630           0.000      0.0370           0.9043           0.8929
+MC Dropout       0.9012        0.9745           0.000      0.0255           0.9012           0.8929
+Deep Ensemble    0.9038        1.0130           0.013      0.0000           0.9037           0.9286
+
+Coût (s) : {'train_mlp': 11.39, 'train_ensemble': 53.29, 'infer_MLP': 0.02, 'infer_MC Dropout': 2.89, 'infer_Deep Ensemble': 0.11}
+Résultats écrits dans reports/temporal/

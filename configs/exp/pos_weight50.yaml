@@ -1,0 +1,25 @@
+seed: 42
+data:
+  path: data/creditcard.csv
+  split: stratified        # stratified | temporal (jour 1 -> jour 2)
+  val_size: 0.15
+  calib_size: 0.15
+  test_size: 0.20
+model:
+  hidden: [64, 32]
+  dropout: 0.2
+train:
+  lr: 0.001
+  weight_decay: 0.00001
+  epochs: 30
+  batch_size: 1024
+  patience: 5
+  pos_weight: 50
+uncertainty:
+  mc_samples: 50
+  ensemble_members: 5      # 0 pour désactiver les Deep Ensembles
+evaluation:
+  threshold: 0.5
+  noise_levels: [0.0, 0.25, 0.5, 1.0, 2.0]
+  conformal_alpha: 0.1
+output_dir: reports/pos_weight50

@@ -16,7 +16,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src import calibration, conformal, data, metrics, selective, shift  # noqa: E402
+from src import calibration, conformal, data, metrics, plots, selective, shift  # noqa: E402
 from src.train import train_ensemble, train_mlp  # noqa: E402
 from src.uncertainty import (predict_deterministic, predict_ensemble,  # noqa: E402
                                   predict_mc_dropout)
@@ -107,11 +107,31 @@ def main():
                                "mean_entropy": float(r["entropy"].mean()),
                                "mean_mutual_info": float(r.get("mutual_info", np.zeros(1)).mean()),
                                **metrics.evaluate(s.y_shift, r["proba"], thr)})
-    pd.DataFrame(shift_rows).to_csv(out / "metrics_shift.csv", index=False)
+    shift_df = pd.DataFrame(shift_rows)
+    shift_df.to_csv(out / "metrics_shift.csv", index=False)
+    plots.plot_shift(shift_df, out / "figures" / "shift_noise.png")
+    if s.X_shift is not None:
+        print("\n=== Shift temporel (jour 2) ===\n",
+              shift_df[shift_df["shift"] == "temporal_day2"].set_index("method")
+              [["pr_auc", "brier", "nll", "ece_top1pct", "mean_entropy", "mean_mutual_info"]].round(4).to_string())
 
     # 6. Abstention sélective ---------------------------------------------
-    sel = {name: selective.risk_coverage(s.y_test, r["proba"], r.get("mutual_info", r["entropy"]), thr)
-           for name, r in preds.items()}
+    sel = {}
+    for name, r in preds.items():
+        if "mutual_info" in r:
+            sel[f"{name} (info. mutuelle)"] = selective.risk_coverage(s.y_test, r["proba"], r["mutual_info"], thr)
+            sel[f"{name} (entropie)"] = selective.risk_coverage(s.y_test, r["proba"], r["entropy"], thr)
+        else:
+            sel[f"{name} (entropie)"] = selective.risk_coverage(s.y_test, r["proba"], r["entropy"], thr)
+    print("\n=== Fraudes envoyées à l'analyste selon le % de transactions rejetées ===")
+    print(pd.DataFrame({k: dict(zip([f"{100 * (1 - c):.1f}%" for c in v["coverage"]], v["fraud_deferred"]))
+                        for k, v in sel.items()}).T.round(3).to_string())
+    plots.plot_risk_coverage(sel, out / "figures" / "risk_coverage.png")
+    mc = preds["MC Dropout"]
+    plots.plot_uncertainty_vs_error(s.y_test, mc["proba"], mc["mutual_info"],
+                                    out / "figures" / "mi_errors_vs_correct.png", thr)
+    plots.plot_ambiguous_cases(s.y_test, mc["samples"], mc["mutual_info"],
+                               out / "figures" / "ambiguous_cases.png")
 
     # 7. Prédiction conforme Mondrian -------------------------------------
     alpha = cfg["evaluation"]["conformal_alpha"]

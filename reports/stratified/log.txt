@@ -1,0 +1,29 @@
+Train 142403 (fraudes 0.173%) | test 56962
+Entraînement MLP…
+Entraînement Deep Ensemble (5 membres)…
+Température apprise : T = 1.211
+
+=== Test (i.i.d.) ===
+                pr_auc  roc_auc   brier     nll     ece  ece_quantile  precision  recall      f1  accuracy  ece_top1pct
+method                                                                                                                
+MLP            0.8204   0.9706  0.0005  0.0031  0.0003        0.0002     0.8211  0.7959  0.8083    0.9994       0.0127
+MC Dropout     0.8191   0.9714  0.0006  0.0030  0.0003        0.0003     0.8298  0.7959  0.8125    0.9994       0.0096
+Deep Ensemble  0.8488   0.9765  0.0005  0.0029  0.0003        0.0002     0.8316  0.8061  0.8187    0.9994       0.0148
+MLP + TS       0.8204   0.9706  0.0005  0.0030  0.0004        0.0004     0.8211  0.7959  0.8083    0.9994       0.0125
+
+=== Fraudes envoyées à l'analyste selon le % de transactions rejetées ===
+                                0.0%   0.1%   0.2%   0.5%   1.0%   2.0%   3.0%   5.0%  10.0%
+MLP (entropie)                   0.0  0.306  0.561  0.837  0.847  0.867  0.878  0.908  0.929
+MC Dropout (info. mutuelle)      0.0  0.316  0.592  0.898  0.898  0.908  0.908  0.918  0.929
+MC Dropout (entropie)            0.0  0.327  0.622  0.898  0.908  0.908  0.918  0.918  0.918
+Deep Ensemble (info. mutuelle)   0.0  0.204  0.459  0.765  0.878  0.918  0.929  0.929  0.929
+Deep Ensemble (entropie)         0.0  0.347  0.602  0.816  0.908  0.929  0.929  0.929  0.939
+
+=== Conforme (alpha=0.1) ===
+                coverage  avg_set_size  frac_ambiguous  frac_empty  coverage_class0  coverage_class1
+MLP              0.8984        1.0661          0.0661      0.0000           0.8984           0.9286
+MC Dropout       0.8993        1.0978          0.0978      0.0000           0.8992           0.9388
+Deep Ensemble    0.8984        0.9944          0.0000      0.0056           0.8983           0.9388
+
+Coût (s) : {'train_mlp': 10.61, 'train_ensemble': 78.24, 'infer_MLP': 0.04, 'infer_MC Dropout': 5.49, 'infer_Deep Ensemble': 0.2}
+Résultats écrits dans reports/stratified/
