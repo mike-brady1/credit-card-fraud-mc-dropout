@@ -47,10 +47,10 @@ python run_ablations.py      # graines d'entraînement 1 et 2, dropout 0,1 et 0,
 
 Les graines 1 et 2 gardent le même découpage (`--split_seed 0`) : seuls changent les initialisations (réseaux 10·s à 10·s + 4, sans recouvrement entre graines) et les masques MC.
 
-> Note : `results/results.json` a été produit avant l'ajout de l'intervalle bootstrap de l'écart de calibration
-> (`ece_suspicious_ci`), de l'écart mesuré sur un sous-ensemble commun à toutes les méthodes (`calibration_common`)
-> et de la correction du coût par passe MC (`mc_T[].approx_inference_s`). Ces champs apparaissent après une nouvelle
-> exécution ; les autres chiffres sont inchangés (mêmes graines).
+> Résultats : `results/results.json` est l'exécution d'origine (PyTorch 2.15), utilisée pour les sections 5 à 7 du rapport.
+> `results/results_colab_torch2.14.json` est la même expérience relancée sur Colab (PyTorch 2.14) avec les champs ajoutés
+> ensuite (`ece_suspicious_ci`, `calibration_common`, coût MC corrigé) : MLP et MC Dropout identiques, un membre de
+> l'ensemble différent. `results/ablations/summary.json` contient les graines 0-2 et les taux de dropout 0,1 / 0,2 / 0,3.
 
 Toutes les graines sont fixées : deux exécutions complètes donnent exactement les mêmes chiffres. Les résultats du
 rapport ont été obtenus sur CPU (2 cœurs), Python 3.13, PyTorch 2.15, scikit-learn, en 6,3 min.

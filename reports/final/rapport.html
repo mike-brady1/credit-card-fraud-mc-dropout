@@ -6,25 +6,30 @@
 <!-- Source du rapport. PDF : python make_pdf.py (Playwright / Chromium), voir reports/final/README.md -->
 <style>
   @page { size: A4; margin: 18mm 20mm 18mm 20mm; }
-  html { font-family: "Inter", "Liberation Sans", sans-serif; font-size: 12pt; color: #1d1d1b; line-height: 1.6; }
+  html { font-family: "Inter", "Liberation Sans", sans-serif; font-size: 9.6pt; color: #1d1d1b; line-height: 1.5; }
   body { margin: 0; }
   h1, h2, h3 { font-family: "Bitstream Charter", "Charter", "Liberation Serif", serif; font-weight: 400; color: #111; }
   h1 { font-size: 21pt; line-height: 1.15; margin: 0 0 6pt; }
-  h2 { font-size: 14pt; margin: 18pt 0 6pt; break-after: avoid; }
+  h2 { font-size: 14pt; margin: 12pt 0 5pt; break-after: avoid; }
   h3 { font-size: 11.5pt; margin: 12pt 0 4pt; break-after: avoid; }
-  p { margin: 0 0 8pt; text-align: left; }
+  p { margin: 0 0 6pt; text-align: left; }
   .meta { color: #444; font-size: 9.5pt; margin-bottom: 2pt; }
   .abstract { background: #f6f5f1; padding: 8pt 11pt; border-radius: 4pt; margin: 12pt 0 4pt; }
   .abstract h2 { margin-top: 0; }
-  table { border-collapse: collapse; width: 100%; margin: 6pt 0 4pt; font-size: 9.8pt; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; margin: 6pt 0 4pt; font-size: 8.4pt; break-inside: avoid; }
   th, td { border-bottom: 1px solid #e2e0da; padding: 3pt 5pt; text-align: left; vertical-align: top; }
   th { background: #f6f5f1; font-weight: 600; }
   td.n, th.n { text-align: right; white-space: nowrap; }
-  .note { font-size: 9.8pt; color: #555; margin-bottom: 8pt; }
+  th.n { white-space: normal; }
+  table.w td:first-child { white-space: nowrap; }
+  table.w { font-size: 8.2pt; }
+  .note { font-size: 8.4pt; color: #555; margin-bottom: 8pt; }
   figure { margin: 8pt 0 10pt; break-inside: avoid; }
-  figure img { width: 100%; }
+  figure { text-align: center; }
+  figure img { width: 86%; }
+  figcaption { text-align: left; }
   figure img.half { width: 49%; }
-  figcaption { font-size: 9.8pt; color: #444; font-style: italic; margin-top: 3pt; }
+  figcaption { font-size: 8.4pt; color: #444; font-style: italic; margin-top: 3pt; }
   ul, ol { margin: 0 0 6pt; padding-left: 16pt; }
   li { margin-bottom: 2pt; }
   .eq { font-family: "DejaVu Serif", serif; font-size: 9.5pt; }
@@ -41,7 +46,7 @@
 
 <div class="abstract">
 <h2>Résumé</h2>
-<p>Nous comparons trois façons d'estimer l'incertitude d'un réseau de détection de fraude bancaire (284 807 transactions, 0,17 % de fraudes) : un MLP classique, le MC Dropout appliqué au même réseau (T = 50 passes) et un Deep Ensemble de 5 réseaux. Les modèles sont entraînés sur le jour 1 et évalués sur le jour 2. <b>Les trois méthodes détectent la fraude aussi bien</b> (AUPRC de 80,9 à 82,0 %, écarts non significatifs). <b>Les méthodes bayésiennes donnent des probabilités mieux calibrées sur les transactions suspectes</b> (écart de 2,4 points pour le MLP classique, 1,5 pour le MC Dropout, 0,9 pour l'ensemble), mais le simple temperature scaling ramène déjà le MLP à 1,1 point, et cette mesure repose sur environ 200 fraudes. L'incertitude repère les erreurs avec une AUROC d'environ 92 % : renvoyer 0,25 % des transactions vers un analyste supprime 70 % des erreurs. La prédiction conforme marginale ne couvre presque aucune fraude (0 à 9,5 %) ; la version par classe en couvre 91 à 92 %. Sous un bruit croissant sur les variables, l'AUPRC tombe de 81 à 70-73 % et la couverture conforme des fraudes de 92 à 84 %, nettement sous la cible de 95 %.</p>
+<p>Nous comparons trois façons d'estimer l'incertitude d'un réseau de détection de fraude bancaire (284 807 transactions, 0,17 % de fraudes) : un MLP classique, le MC Dropout appliqué au même réseau (T = 50 passes) et un Deep Ensemble de 5 réseaux. Les modèles sont entraînés sur le jour 1 et évalués sur le jour 2. <b>Les trois méthodes détectent la fraude aussi bien</b> (AUPRC de 80,9 à 82,0 %, écarts non significatifs). <b>Les méthodes bayésiennes donnent des probabilités mieux calibrées sur les transactions suspectes</b> (écart de 2,4 points pour le MLP classique, 1,5 pour le MC Dropout, 0,9 pour l'ensemble), mais le simple temperature scaling ramène déjà le MLP à 1,1 point. Répétée sur trois graines d'entraînement, l'expérience confirme que le MC Dropout améliore à chaque fois le réseau dont il est issu (AUPRC 80,4 ± 2,0 % contre 78,6 ± 3,9 %), mais montre que l'ampleur de ces écarts dépend fortement de la graine. L'incertitude repère les erreurs avec une AUROC d'environ 92 % : renvoyer 0,25 % des transactions vers un analyste supprime 70 % des erreurs. La prédiction conforme marginale ne couvre presque aucune fraude (0 à 9,5 %) ; la version par classe en couvre 91 à 92 %. Sous un bruit croissant sur les variables, l'AUPRC tombe de 81 à 70-73 % et la couverture conforme des fraudes de 92 à 84 %, nettement sous la cible de 95 %.</p>
 </div>
 
 <h2>1. Formulation du problème</h2>
@@ -125,7 +130,7 @@
   <tr><td>Bootstrap</td><td>500 rééchantillonnages du jour 2, intervalles percentiles à 95 %</td></tr>
 </table>
 <p><b>Choix.</b> Pas de BatchNorm, pour que le mode MC (dropout actif) ne modifie que les masques. Un premier essai qui choisissait le modèle sur l'AUPRC de validation a été abandonné : avec 28 fraudes en validation, ce critère était trop bruité et arrêtait certains membres de l'ensemble après 3 à 4 époques. Avec la NLL, le meilleur point de contrôle des 5 réseaux est atteint entre les époques 10 et 19 ; l'entraînement s'arrête 10 époques plus tard. La validation sert à la fois à l'arrêt précoce et au temperature scaling, ce qui peut rendre τ légèrement optimiste ; le test et la calibration conforme n'interviennent jamais dans ces réglages.</p>
-<p><b>Matériel et durée.</b> CPU à 2 cœurs, Python 3.13, PyTorch 2.15, scikit-learn. Entraînement : 12 à 17 s par réseau (75 s pour l'ensemble). Expérience complète, avec le shift et le bootstrap : 6,3 min. Une deuxième exécution complète depuis le notebook donne exactement les mêmes résultats.</p>
+<p><b>Matériel et durée.</b> CPU à 2 cœurs, Python 3.13, PyTorch 2.15, scikit-learn. Entraînement : 12 à 17 s par réseau (75 s pour l'ensemble). Expérience complète, avec le shift et le bootstrap : 6,3 min. Une deuxième exécution complète depuis le notebook donne exactement les mêmes résultats. Sur une autre version de PyTorch (2.14, Google Colab), le MLP classique et le MC Dropout sont reproduits au chiffre près ; un des cinq membres de l'ensemble retient en revanche une autre époque (18 au lieu de 11), ce qui fait passer l'AUPRC de l'ensemble de 81,6 à 80,8 %. Les résultats des sections 5 à 7 sont ceux de l'exécution d'origine ; l'étude des graines (section 5.1) utilise l'exécution Colab.</p>
 <p><b>Reproductibilité.</b> Un seul point d'entrée, <code>run_experiments.py</code>, écrit tous les résultats dans <code>results/results.json</code> ; <code>plots.py</code> trace toutes les figures depuis ce fichier ; <code>notebook.ipynb</code> exécute l'ensemble et affiche les tableaux. Toutes les graines sont fixées (découpage, initialisations, masques MC, bootstrap).</p>
 
 <h2>5. Performance, calibration et coût</h2>
@@ -141,7 +146,7 @@
 </table>
 <p class="note">Écart de calibration : moyenne pondérée de |p prédite − taux de fraude observé| sur 10 groupes de même effectif, parmi les transactions avec p &gt; 0,1 % (figure 3).</p>
 <p><b>Pourquoi ne pas utiliser l'ECE standard.</b> L'ECE standard (15 groupes sur la confiance max(p, 1 − p)) vaut 0,02 à 0,04 % pour toutes les méthodes : elle est écrasée par les 99,8 % de transactions légitimes prédites à p ≈ 0, faciles à calibrer. Ce qui compte pour la décision, ce sont les probabilités des transactions suspectes. Sur celles-ci, le MLP classique est le plus mal calibré (2,4 points) : il est <b>sur-confiant</b> (τ = 1,14 &gt; 1), et le temperature scaling divise son écart par deux. MC Dropout et l'ensemble partent de plus bas, et l'ensemble reste le mieux calibré après TS (0,7 point). <b>Le MLP + TS (1,1 point) fait toutefois mieux que le MC Dropout sans TS (1,5 point)</b>, pour un coût négligeable : une grande partie du gain des méthodes bayésiennes est accessible par une simple correction de température.</p>
-<p><b>Précision de cette mesure.</b> Elle doit être lue avec prudence, pour deux raisons. (1) Le sous-ensemble p &gt; 0,1 % dépend de la méthode : 2 390 transactions pour le MLP brut, 5 731 après TS, 7 316 pour l'ensemble après TS ; les méthodes ne sont donc pas comparées exactement sur les mêmes transactions. (2) L'écart est dominé par le groupe des probabilités les plus élevées, qui contient la plupart des fraudes : pour le MLP brut, ce groupe a une probabilité moyenne de 0,90 pour un taux observé de 0,71, ce qui représente à lui seul 1,9 des 2,4 points. Avec environ 200 fraudes en jeu, les écarts de quelques dixièmes de point entre méthodes ne sont pas significatifs ; seul l'écart entre le MLP brut et les autres variantes est net. Le code calcule désormais un intervalle bootstrap de cet écart et une version sur un sous-ensemble commun à toutes les méthodes.</p>
+<p><b>Précision de cette mesure.</b> Elle doit être lue avec prudence, pour deux raisons. (1) Le sous-ensemble p &gt; 0,1 % dépend de la méthode : 2 390 transactions pour le MLP brut, 5 731 après TS, 7 316 pour l'ensemble après TS ; les méthodes ne sont donc pas comparées exactement sur les mêmes transactions. (2) L'écart est dominé par le groupe des probabilités les plus élevées, qui contient la plupart des fraudes : pour le MLP brut, ce groupe a une probabilité moyenne de 0,90 pour un taux observé de 0,71, ce qui représente à lui seul 1,9 des 2,4 points. Les intervalles bootstrap à 95 % (500 rééchantillonnages du jour 2) confirment que seul le MLP brut se distingue : 2,4 [1,9 ; 3,1] points, contre 1,1 [0,9 ; 1,4] après TS, 1,5 [1,2 ; 1,9] pour le MC Dropout et 1,2 [1,0 ; 1,5] après TS ; pour l'ensemble après TS, l'exécution Colab donne 0,8 [0,6 ; 1,0]. Mesuré sur un même sous-ensemble pour toutes les méthodes (les 8 498 transactions jugées suspectes par au moins une variante, 192 fraudes), l'écart vaut 0,6 à 0,8 point partout, MLP brut compris : <b>l'avantage de calibration dépend de la façon dont on le mesure</b> et porte surtout sur les transactions que chaque modèle juge lui-même suspectes.</p>
 <p><b>Jour 1 (sans shift).</b> Sur le test in-distribution, l'AUPRC vaut 80,6 à 81,7 % et la ROC-AUC 98,4 à 98,7 % pour toutes les méthodes. Avec 28 fraudes seulement, les écarts entre méthodes ne sont pas interprétables. La ROC-AUC baisse au jour 2 (98,5 → 95,6 % pour le MLP classique) : le shift temporel dégrade surtout le classement des transactions peu suspectes. La baisse du taux de fraude entre les deux jours (0,194 → 0,151 %) explique aussi que la probabilité moyenne prédite au jour 2 (0,174 % pour le MLP) dépasse le taux observé.</p>
 <p><b>Décisions au seuil 0,5.</b> Les trois méthodes détectent 168 des 211 fraudes (rappel 79,6 %), avec 62 à 65 fausses alertes (précision 72 à 73 %). L'exactitude vaut 99,92 % pour toutes, à peine plus que les 99,85 % obtenus en prédisant toujours « légitime » : elle ne sert pas à comparer les méthodes.</p>
 <p><b>Coût de la décision bayésienne.</b> Le coût total sur le jour 2 vaut 9,3 à 9,7 k€ selon la méthode, avec un intervalle de confiance d'environ 4,5 à 16 k€ pour chacune : <b>aucune différence n'est significative</b>. Le coût est dominé par une soixantaine de fraudes manquées (61 à 68), dont quelques gros montants. Les variantes les mieux calibrées déclenchent plus d'alertes (99 pour le MLP brut, 129 après TS, 130 à 173 pour MC Dropout et l'ensemble) sans réduire assez les fraudes manquées pour baisser le coût. Avec 211 fraudes, le coût métier ne permet pas de départager les méthodes.</p>
@@ -154,6 +159,26 @@
   <img src="../../version_finale/figures/fig6_cost_T.png" alt="Coût et effet de T">
   <figcaption>Figure 4 — Coût total de la décision bayésienne avec IC 95 % bootstrap (gauche) ; AUPRC du MC Dropout selon le nombre de passes T (droite).</figcaption>
 </figure>
+
+<h3>5.1 Variabilité d'entraînement et taux de dropout</h3>
+<p>Les intervalles bootstrap ne mesurent que la variabilité due à l'échantillon de test. Nous avons donc répété l'expérience avec trois graines d'entraînement (0, 1 et 2 : initialisations, ordre des mini-lots et masques MC différents, même découpage), puis avec un taux de dropout de 0,1 et 0,3 (graine 0). Ces exécutions ont été faites sur Google Colab (<code>run_ablations.py</code>, résultats dans <code>results/ablations/summary.json</code>). Valeurs en moyenne ± écart-type sur les trois graines ; « AUROC erreurs » est calculée avec l'entropie, et « Couv. fraudes » est la couverture conforme par classe des fraudes.</p>
+<table class="w">
+  <tr><th>3 graines, jour 2</th><th class="n">AUPRC</th><th class="n">ROC-AUC</th><th class="n">NLL ×10<sup>−3</sup></th><th class="n">Écart calib. (pts)</th><th class="n">AUROC erreurs</th><th class="n">Couv. fraudes</th></tr>
+  <tr><td>MLP classique</td><td class="n">78,6 ± 3,9 %</td><td class="n">95,0 ± 1,0 %</td><td class="n">3,98 ± 0,79</td><td class="n">2,2 ± 1,6</td><td class="n">–</td><td class="n">–</td></tr>
+  <tr><td>MLP classique + TS</td><td class="n">78,6 ± 3,9 %</td><td class="n">95,0 ± 1,0 %</td><td class="n">3,74 ± 0,55</td><td class="n">0,9 ± 0,5</td><td class="n">89,2 ± 1,9 %</td><td class="n">89,9 ± 2,3 %</td></tr>
+  <tr><td>MC Dropout, T = 50</td><td class="n">80,4 ± 2,0 %</td><td class="n">95,7 ± 0,4 %</td><td class="n">3,50 ± 0,34</td><td class="n">1,3 ± 0,9</td><td class="n">–</td><td class="n">–</td></tr>
+  <tr><td>MC Dropout + TS</td><td class="n">80,4 ± 2,1 %</td><td class="n">95,7 ± 0,4 %</td><td class="n">3,47 ± 0,31</td><td class="n">1,0 ± 0,6</td><td class="n">90,3 ± 2,6 %</td><td class="n">91,2 ± 2,7 %</td></tr>
+  <tr><td>Deep Ensemble, M = 5</td><td class="n">80,7 ± 0,9 %</td><td class="n">96,0 ± 0,1 %</td><td class="n">3,45 ± 0,15</td><td class="n">1,0 ± 0,6</td><td class="n">–</td><td class="n">–</td></tr>
+  <tr><td>Deep Ensemble + TS</td><td class="n">80,6 ± 0,9 %</td><td class="n">96,0 ± 0,1 %</td><td class="n">3,39 ± 0,12</td><td class="n"><b>0,7 ± 0,4</b></td><td class="n">91,5 ± 1,7 %</td><td class="n">90,4 ± 1,2 %</td></tr>
+</table>
+<p><b>Lecture.</b> La graine pèse autant que la méthode. L'AUPRC du MLP classique varie de 74,1 % (graine 1) à 80,9 % (graine 0), soit un écart-type de 3,9 points, du même ordre que l'intervalle bootstrap. La graine 0 de l'expérience principale est plutôt favorable au MLP classique. Le MC Dropout améliore l'AUPRC du réseau dont il est issu pour <b>chacune</b> des trois graines (+1,2, +4,0 et +0,3 point) et divise l'écart-type par deux ; l'ensemble est le plus stable (±0,9 point). Même constat pour la calibration : le MC Dropout réduit l'écart du même réseau à chaque graine (2,4 → 1,5 ; 3,8 → 2,0 ; 0,5 → 0,3 point), mais pour la graine 2 le MLP brut est déjà bien calibré (0,5 point). Après temperature scaling, les trois méthodes se situent entre 0,7 et 1,0 point en moyenne, des écarts plus faibles que la variabilité entre graines.</p>
+<table class="w">
+  <tr><th>Dropout (graine 0)</th><th class="n">AUPRC MLP</th><th class="n">AUPRC MC Dropout</th><th class="n">Gain MC</th><th class="n">Écart calib. MC (pts)</th><th class="n">AUROC erreurs (MI)</th><th class="n">AUPRC Ensemble</th></tr>
+  <tr><td>0,1</td><td class="n">81,3 %</td><td class="n">81,6 %</td><td class="n">+0,4</td><td class="n">1,7</td><td class="n">92,2 %</td><td class="n">80,6 %</td></tr>
+  <tr><td>0,2 (rapport)</td><td class="n">80,9 %</td><td class="n">82,1 %</td><td class="n">+1,2</td><td class="n">1,5</td><td class="n">92,4 %</td><td class="n">80,8 %</td></tr>
+  <tr><td>0,3</td><td class="n">79,2 %</td><td class="n">81,4 %</td><td class="n">+2,1</td><td class="n">1,1</td><td class="n">92,5 %</td><td class="n">82,2 %</td></tr>
+</table>
+<p><b>Taux de dropout.</b> Plus le dropout est fort, plus le réseau classique se dégrade (81,3 → 79,2 %) et plus le MC Dropout apporte (+0,4 → +2,1 points d'AUPRC, écart de calibration 1,7 → 1,1 point) : moyenner les masques compense le bruit injecté à l'entraînement, ce qui est cohérent avec l'interprétation variationnelle. L'AUPRC du MC Dropout reste, elle, stable (81,4 à 82,1 %), tout comme sa capacité à repérer les erreurs. Le choix de 0,2 est donc raisonnable, mais ces écarts reposent sur une seule graine et restent inférieurs à la variabilité entre graines.</p>
 
 <h2>6. Incertitude sur les cas ambigus et abstention</h2>
 <p>L'incertitude repère bien les erreurs du modèle, et <b>renvoyer seulement 0,25 % des transactions (350 sur la journée) vers un analyste supprime environ 70 % des erreurs</b>. Les trois méthodes font presque jeu égal ; le MC Dropout prend un léger avantage quand le budget de vérification augmente.</p>
@@ -216,8 +241,8 @@
 <h2>8. Analyse critique, limites et conclusion</h2>
 <h3>8.1 Ce que montrent les résultats</h3>
 <ol>
-  <li><b>Sur ce jeu, l'incertitude bayésienne améliore la qualité des probabilités plus que la détection.</b> MC Dropout et Deep Ensemble gagnent 0,6 à 1,1 point d'AUPRC, ce qui n'est pas significatif. Ils réduisent l'erreur de calibration sur les transactions suspectes (2,4 → 0,7 à 1,5 point), mais le temperature scaling seul ramène déjà le MLP classique à 1,1 point.</li>
-  <li><b>Le MC Dropout est un gain « gratuit » à l'entraînement</b>, conforme au sujet : sans réentraîner, il améliore NLL, Brier et calibration du même réseau, à condition d'utiliser au moins 10 passes. Il ne fait cependant pas mieux qu'un MLP corrigé par temperature scaling sur la calibration, et coûte 190 fois plus cher à l'inférence.</li>
+  <li><b>Sur ce jeu, l'incertitude bayésienne améliore la qualité des probabilités plus que la détection.</b> MC Dropout et Deep Ensemble gagnent 0,6 à 1,1 point d'AUPRC (1,8 à 2,1 points en moyenne sur trois graines), ce qui reste dans la variabilité entre graines. Ils réduisent l'erreur de calibration sur les transactions suspectes (2,4 → 0,7 à 1,5 point), mais le temperature scaling seul ramène déjà le MLP classique à 1,1 point, et l'écart disparaît quand on mesure toutes les méthodes sur les mêmes transactions.</li>
+  <li><b>Le MC Dropout est un gain « gratuit » à l'entraînement</b>, conforme au sujet : sans réentraîner, il améliore NLL, Brier et calibration du même réseau, à condition d'utiliser au moins 10 passes, et ce pour chacune des trois graines testées ; son apport augmente avec le taux de dropout. Il ne fait cependant pas mieux qu'un MLP corrigé par temperature scaling sur la calibration, et coûte 190 fois plus cher à l'inférence.</li>
   <li><b>L'incertitude sert surtout à organiser le travail humain.</b> Elle repère les erreurs avec une AUROC d'environ 92 %, et 0,25 % de vérifications manuelles suppriment 70 % des erreurs. Les fraudes restantes sont des fraudes « confiantes », invisibles à toute mesure d'incertitude.</li>
   <li><b>Les garanties conformes doivent être pensées par classe.</b> La version marginale est vide de sens pour la fraude (0 à 9,5 % de fraudes couvertes) ; la version par classe en couvre 91 à 92 %, au prix de 5 à 7,5 % de transactions signalées.</li>
   <li><b>Les garanties ne survivent pas à un shift fort.</b> Le changement de jour dégrade nettement la couverture des légitimes pour l'ensemble ; pour les fraudes, l'écart à la cible reste dans le bruit statistique. Avec du bruit, la couverture des fraudes tombe à 84 %, cette fois de façon significative.</li>
@@ -225,16 +250,16 @@
 <h3>8.2 Limites</h3>
 <ul>
   <li><b>Très peu de fraudes.</b> 169 fraudes d'entraînement, 28 en validation, 56 en calibration conforme, 28 en test jour 1. Les intervalles de confiance du jour 2 (environ ±5 points d'AUPRC) sont plus larges que les écarts entre méthodes : aucun classement n'est statistiquement établi. L'écart de calibration repose lui aussi sur environ 200 fraudes.</li>
-  <li><b>Une seule graine d'entraînement.</b> Les intervalles bootstrap mesurent la variabilité due à l'échantillon de test, pas celle due à l'initialisation des réseaux. L'ensemble atténue en partie ce problème (5 graines), mais pas le MLP classique ni le MC Dropout, qui reposent sur un seul réseau.</li>
+  <li><b>Trois graines seulement.</b> La variabilité entre graines (jusqu'à ±3,9 points d'AUPRC pour le MLP classique) est du même ordre que les écarts entre méthodes ; trois répétitions suffisent à le montrer, pas à classer finement les méthodes. Les figures et l'analyse détaillée portent sur la graine 0.</li>
   <li><b>Deux jours seulement.</b> Le shift temporel testé est faible (jour 1 → jour 2) ; une vraie dérive se mesure sur des semaines ou des mois, avec l'apparition de nouveaux schémas de fraude.</li>
   <li><b>Bruit synthétique.</b> Le bruit gaussien sur des composantes ACP n'est qu'un modèle grossier de la dérive réelle.</li>
   <li><b>Variables anonymisées.</b> L'ACP empêche toute interprétation métier des cas ambigus et ne permet pas de construire des variables comportementales (historique du porteur). L'heure de la journée repose sur l'hypothèse que l'enregistrement commence vers minuit.</li>
-  <li><b>Une seule architecture et un seul taux de dropout (0,2)</b>, non optimisés pour l'incertitude. Le lien entre MC Dropout et inférence variationnelle est lui-même approché, et l'est davantage avec le weight decay découplé d'AdamW.</li>
+  <li><b>Une seule architecture</b>, et trois taux de dropout testés sur une seule graine. Le lien entre MC Dropout et inférence variationnelle est lui-même approché, et l'est davantage avec le weight decay découplé d'AdamW.</li>
   <li><b>Coût simplifié.</b> 5 € par vérification, montant intégral pour une fraude manquée ; le coût réel (récupération partielle, perte de client) est plus complexe, et l'analyste n'est pas infaillible.</li>
 </ul>
 <h3>8.3 Recommandation et perspectives</h3>
 <p>Pour un système de détection en production, nous recommandons : (1) au minimum un <b>temperature scaling</b> du réseau existant, puis le MC Dropout avec T = 10 à 20 passes ou un Deep Ensemble si l'on peut entraîner plusieurs modèles, pour obtenir des probabilités mieux calibrées et un score d'incertitude ; (2) une <b>file de vérification alimentée par l'entropie prédictive</b>, dimensionnée autour de 0,25 à 1 % des transactions ; (3) une <b>prédiction conforme par classe</b> pour garantir un taux minimal de fraudes signalées, recalibrée régulièrement sur les dernières transactions étiquetées, en gardant en tête qu'elle signale 5 à 7,5 % des transactions.</p>
-<p>Pistes : répéter l'expérience sur plusieurs graines d'entraînement et plusieurs taux de dropout (le script <code>run_ablations.py</code> est prêt) ; évaluer sur une période plus longue ou sur IEEE-CIS ; prédiction conforme adaptative au shift (pondération des données récentes) ; régler le taux de dropout sur la vraisemblance de validation ; comparer à un gradient boosting calibré.</p>
+<p>Pistes : davantage de graines et un réglage conjoint du taux de dropout et de la graine ; évaluer sur une période plus longue ou sur IEEE-CIS ; prédiction conforme adaptative au shift (pondération des données récentes) ; régler le taux de dropout sur la vraisemblance de validation ; comparer à un gradient boosting calibré.</p>
 
 <h2>Références</h2>
 <div class="refs">
